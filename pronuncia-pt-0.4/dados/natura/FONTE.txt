@@ -1,0 +1,14 @@
+Dicionários Hunspell de português europeu do projecto Natura (Universidade do Minho), descarregados a 23 Nov 2026
+para construir o mapa AO 1990 → pré-AO (pronuncia_pt/ao90.tsv, ferramentas/natura_ao.py).
+
+  AO 1990:  https://natura.di.uminho.pt/download/sources/Dictionaries/hunspell/hunspell-pt_PT-20251001.tar.gz
+            sha256 2066157087e83264484a6d564e1d85258fe2c5eddb9713a42d6f6cf06b0a2ed9  (pt_PT.dic, 44 476 entradas)
+  pré-AO:   https://natura.di.uminho.pt/download/sources/Dictionaries/hunspell/hunspell-pt_PT-preao-20251001.tar.gz
+            sha256 41cdcd83613fc70af2f129bae3b9d1919d40cf5cf2b3c4c87964e543323d00a7  (pt_PT-preao.dic, 44 117 entradas)
+  Versão:   20251001 (a mais recente no servidor, igual à LATEST/ de 2025-10-01)
+  Licença:  tripla, GPL 2 / LGPL 2.1 / MPL 1.1, à escolha (README_pt_PT.txt e COPYING de cada pacote).
+            Autores: José João de Almeida, Rui Vilela, Alberto Simões (Dep. Informática, Universidade do Minho).
+
+Os dicionários não vão no pacote: o ao90.tsv e as outras tabelas tiradas deles (ao90-acentos.tsv, pronunciadas.txt,
+trema.tsv) são obras derivadas (pares e listas de formas) e herdam a licença tripla; escolheu-se a MPL 1.1, que permite
+distribuí-las como ficheiros de dados à parte ao lado do código Apache-2.0 do pronuncia-pt. Ver LICENCA-TABELAS.md.

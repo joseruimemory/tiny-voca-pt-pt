@@ -5,6 +5,9 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const P = require("../pronuncia.js");
 P.definirAbertas(readFileSync(new URL("../assets/abertas.txt", import.meta.url), "utf8"));
+const tabela = (nome) => readFileSync(new URL("../assets/" + nome, import.meta.url), "utf8");
+P.definirTabelas({ pronunciadas: tabela("pronunciadas.txt"), brpt: tabela("br-pt.tsv"), trema: tabela("trema.tsv"),
+  ao90: tabela("ao90.tsv"), acentos: tabela("ao90-acentos.tsv") });
 const vectores = JSON.parse(readFileSync(process.argv[2] || new URL("vectores.json", import.meta.url), "utf8"));
 let erros = 0;
 for (const v of vectores) {

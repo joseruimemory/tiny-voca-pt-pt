@@ -2,8 +2,8 @@
  "sample_rate": 24000,
  "hop": 256,
  "voices": [
-  "F3",
-  "M1"
+  "F07",
+  "M02"
  ],
  "symbols": [
   "<pad>",
@@ -62,19 +62,120 @@
  ],
  "max_tokens": 512,
  "max_frames": 3000,
- "step": 120000,
+ "step": 125000,
  "frontend": "pronuncia-pt",
- "frontend_fingerprint": "5a15e081f3d834a1b59f294b174a78f6797c14c84dabb2f434e31fe7df070b31",
+ "frontend_fingerprint": "287b23edfc3fa32e2effb1b7b13d9fc513c198923c407023def265e3b93d020a",
  "inputs": [
   "tokens",
   "stress",
   "voice",
   "speed",
   "pitch_shift",
-  "pitch_range"
+  "pitch_range",
+  "noise",
+  "pitch_offset",
+  "voice_boost"
  ],
  "outputs": [
   "audio",
-  "durations"
- ]
+  "durations",
+  "pitch",
+  "voicing",
+  "energy",
+  "voice_ratio",
+  "f0"
+ ],
+ "rise": {
+  "points": [
+   0.0,
+   0.05,
+   0.1,
+   0.15,
+   0.2,
+   0.25,
+   0.3,
+   0.35,
+   0.4,
+   0.45,
+   0.5,
+   0.55,
+   0.6,
+   0.65,
+   0.7,
+   0.75,
+   0.8,
+   0.85,
+   0.9,
+   0.95,
+   1.0
+  ],
+  "target": [
+   0.7,
+   -0.14,
+   -1.29,
+   -2.55,
+   -3.58,
+   -4.38,
+   -4.85,
+   -5.21,
+   -5.04,
+   -4.64,
+   -3.09,
+   -2.55,
+   -1.67,
+   -1.21,
+   0.35,
+   2.02,
+   3.94,
+   6.35,
+   7.79,
+   9.27,
+   10.04
+  ],
+  "scale": 0.4,
+  "lead": 0.08,
+  "shortest": 0.06,
+  "gate_db": 25.0,
+  "voice_db": 0.0,
+  "energy_scale": 2.0,
+  "vowel_tokens": [
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52
+  ]
+ },
+ "voice_boost": {
+  "speakers": [
+   "M02"
+  ],
+  "target_db": 20.0,
+  "max_db": 20.0,
+  "aperiodicity": 0.4,
+  "scales": [
+   1.0,
+   0.8,
+   0.6,
+   0.45,
+   0.3,
+   0.2
+  ]
+ },
+ "wave_head": {
+  "speakers": [
+   "M02"
+  ],
+  "parameters": 1428612
+ }
 }

@@ -1,14 +1,15 @@
-// pronuncia-pt em JavaScript (23 Nov 2026): a mesma passagem de texto em português europeu para fonemas que o
-// pacote Python pronuncia-pt 0.2.0 (pronuncia-pt/pronuncia_pt/), regra a regra, para a demonstração correr no
+// pronuncia-pt em JavaScript (23 Nov 2026; 0.4.2 a 28 Nov 2026; 0.4.3 a 29 Nov 2026): a mesma passagem de texto em português europeu para
+// fonemas que o pacote Python pronuncia-pt 0.4.2 (pronuncia-pt-0.4/pronuncia_pt/), regra a regra, para a demonstração correr no
 // navegador sem Python. Os vectores de teste (test/vectores.json, feitos com o Python) conferem as duas, fonema a
 // fonema: quem mudar uma, muda a outra e refaz os vectores.
 //
 // Serve como script clássico (importScripts no worker: fica em self.PronunciaPT) e como módulo do Node (require).
-// As abertas medidas no áudio (abertas.txt) dão-se com definirAbertas(texto).
+// As abertas medidas no áudio (abertas.txt) dão-se com definirAbertas(texto), e as tabelas da 0.4 (o mapa do Acordo,
+// as consoantes ditas, o trema, as grafias do Brasil e os acentos, os ficheiros de pronuncia_pt/) com definirTabelas.
 (function (raiz) {
   "use strict";
 
-  const VERSAO = "0.2.0";
+  const VERSAO = "0.4.3";
   const CONSOANTES = ["p", "b", "t", "d", "k", "ɡ", "f", "v", "s", "z", "ʃ", "ʒ",
     "m", "n", "ɲ", "l", "ʎ", "ɾ", "ʁ", "j", "w"];
   const VOGAIS = ["i", "e", "ɛ", "a", "ɐ", "ɔ", "o", "u", "ɨ", "ĩ", "ẽ", "ɐ̃", "õ", "ũ", "ɐ̃ʊ̃"];
@@ -28,6 +29,7 @@
 
   const EXCECOES = {
     "quero": "k ˈɛ ɾ u", "quer": "k ˈɛ ɾ",
+    "beja": "b ˈɛ ʒ ɐ",
     "o": "u", "a": "ɐ", "os": "u S", "as": "ɐ S", "e": "i", "é": "ˈɛ", "de": "d ɨ",
     "do": "d u", "da": "d ɐ", "dos": "d u S", "das": "d ɐ S", "que": "k ɨ", "se": "s ɨ",
     "me": "m ɨ", "te": "t ɨ", "lhe": "ʎ ɨ", "lhes": "ʎ ɨ S", "nos": "n u S", "vos": "v u S",
@@ -41,6 +43,28 @@
     "este": "ˈe ʃ t ɨ", "esta": "ˈɛ ʃ t ɐ", "estes": "ˈe ʃ t ɨ S", "estas": "ˈɛ ʃ t ɐ S",
     "esse": "ˈe s ɨ", "essa": "ˈɛ s ɐ", "isto": "ˈi ʃ t u", "isso": "ˈi s u",
     "aquele": "ɐ k ˈe l ɨ", "aquela": "ɐ k ˈɛ l ɐ", "aquilo": "ɐ k ˈi l u",
+    "qualquer": "k w a l k ˈɛ ɾ", "quaisquer": "k w a j ʃ k ˈɛ ɾ",   // 24 Nov 2026: saía «qualquêr»
+    // as contracções levam a vogal do pronome («delas» e não «dêlas», «daquela» e não «daquêla»)
+    "dele": "d ˈe l ɨ", "deles": "d ˈe l ɨ S", "dela": "d ˈɛ l ɐ", "delas": "d ˈɛ l ɐ S",
+    "deste": "d ˈe ʃ t ɨ", "destes": "d ˈe ʃ t ɨ S", "desta": "d ˈɛ ʃ t ɐ", "destas": "d ˈɛ ʃ t ɐ S",
+    "desse": "d ˈe s ɨ", "desses": "d ˈe s ɨ S", "dessa": "d ˈɛ s ɐ", "dessas": "d ˈɛ s ɐ S",
+    "daquele": "d ɐ k ˈe l ɨ", "daqueles": "d ɐ k ˈe l ɨ S", "daquela": "d ɐ k ˈɛ l ɐ", "daquelas": "d ɐ k ˈɛ l ɐ S",
+    "daquilo": "d ɐ k ˈi l u", "nele": "n ˈe l ɨ", "neles": "n ˈe l ɨ S", "nela": "n ˈɛ l ɐ",
+    "nelas": "n ˈɛ l ɐ S", "neste": "n ˈe ʃ t ɨ", "nestes": "n ˈe ʃ t ɨ S", "nesta": "n ˈɛ ʃ t ɐ",
+    "nestas": "n ˈɛ ʃ t ɐ S", "nesse": "n ˈe s ɨ", "nesses": "n ˈe s ɨ S", "nessa": "n ˈɛ s ɐ",
+    "nessas": "n ˈɛ s ɐ S", "naquele": "n ɐ k ˈe l ɨ", "naqueles": "n ɐ k ˈe l ɨ S", "naquela": "n ɐ k ˈɛ l ɐ",
+    "naquelas": "n ɐ k ˈɛ l ɐ S", "naquilo": "n ɐ k ˈi l u",
+
+    // 0.4.1 (28 Nov 2026), da 0.5.0: os números que guardam a vogal da base («novecentos» saía «nuvecentos»; o professor diz
+    // «nóvecentos»). Nos compostos de «sete», «nove», «quatro» e «oito» a vogal pretónica não se reduz, porque leva o
+    // acento secundário da base: Priberam «setecentos» |sè| e «dezassete» |ét|; Wiktionary pt-PT /ˌnɔ.vɨˈsẽ.tuʃ/,
+    // /ˌsɛ.tɨˈsẽ.tuʃ/, /ˌkwa.tɾuˈsẽ.tuʃ/, /ˌoj.tuˈsẽ.tuʃ/, /ojˈtẽ.tɐ/, «dezanóve». Ficam reduzidas, como dizem as
+    // mesmas fontes, «setenta» /sɨˈtẽ.tɐ/, «noventa» /nuˈvẽ.tɐ/, «sessenta» /sɨˈsẽ.tɐ/ e «trezentos» /tɾɨˈzẽ.tuʃ/.
+    "novecentos": "n ɔ v ɨ s ˈẽ t u S", "novecentas": "n ɔ v ɨ s ˈẽ t ɐ S",
+    "setecentos": "s ɛ t ɨ s ˈẽ t u S", "setecentas": "s ɛ t ɨ s ˈẽ t ɐ S",
+    "quatrocentos": "k w a t ɾ u s ˈẽ t u S", "quatrocentas": "k w a t ɾ u s ˈẽ t ɐ S",
+    "oitocentos": "o j t u s ˈẽ t u S", "oitocentas": "o j t u s ˈẽ t ɐ S", "oitenta": "o j t ˈẽ t ɐ",
+    "dezassete": "d ɨ z ɐ s ˈɛ t ɨ", "dezanove": "d ɨ z ɐ n ˈɔ v ɨ",
     "hoje": "ˈo ʒ ɨ", "sete": "s ˈɛ t ɨ", "nove": "n ˈɔ v ɨ", "novo": "n ˈo v u", "nova": "n ˈɔ v ɐ",
     "novos": "n ˈɔ v u S", "novas": "n ˈɔ v ɐ S", "porta": "p ˈɔ ɾ t ɐ", "pedra": "p ˈɛ d ɾ ɐ",
     "festa": "f ˈɛ ʃ t ɐ", "certo": "s ˈɛ ɾ t u", "certa": "s ˈɛ ɾ t ɐ", "terra": "t ˈɛ ʁ ɐ",
@@ -65,13 +89,50 @@
     "avó": "ɐ v ˈɔ", "avô": "ɐ v ˈo", "só": "s ˈɔ", "nós": "n ˈɔ S", "vós": "v ˈɔ S",
     "sobre": "s ˈo b ɾ ɨ", "depois": "d ɨ p ˈo j S", "também": "t ɐ̃ b ˈɐ̃ j",
     "porque": "p u ɾ k ˈe", "porquê": "p u ɾ k ˈe", "quando": "k w ˈɐ̃ d u",
+    // 0.4.2 (28 Nov 2026): «amanhã» com o a inicial aberto, /a.mɐˈɲɐ̃/ (Wiktionary, Portugal)
+    "amanhã": "a m ɐ ɲ ˈɐ̃",
   };
 
   const PRONUNCIADAS = /^(?:facto|pacto|compact|contact|intact|tact|impact|ficç|convicç|fricç|egípc|rapt|apt|inapt|adept|erupç|núpc|opç|opcion|eucalipt|cépt|conceptu|ruptur|corrupt|abrupt|bact|caract|dicç|seccion)/u;
 
-  function mudas(p) {
-    if (PRONUNCIADAS.test(p)) return p;
+  // As tabelas da 0.4 (os ficheiros de pronuncia_pt/, dados com definirTabelas): as formas em que a consoante se diz
+  // (pronunciadas.txt), as grafias brasileiras que a tiram (br-pt.tsv), o u dito de qu/gu (trema.tsv), o mapa do Acordo
+  // para a grafia de antes (ao90.tsv; as formas de antes dos pares estritos calam a consoante) e os acentos que o
+  // Acordo tirou (ao90-acentos.tsv).
+  let PRONUNCIADAS_LISTA = new Set(), CALADAS = new Set(), AO = new Map(), BR_PT = new Map(), TREMA = new Map();
+  const linhas = (t) => (t || "").split("\n").filter((l) => l.trim() && !l.startsWith("#"));
+  const pares = (t) => new Map(linhas(t).map((l) => l.split("\t").slice(0, 2)));
+  function definirTabelas({ pronunciadas, brpt, trema, ao90, acentos } = {}) {
+    PRONUNCIADAS_LISTA = new Set(linhas(pronunciadas));
+    BR_PT = pares(brpt);
+    TREMA = pares(trema);
+    AO = new Map(); CALADAS = new Set();
+    for (const c of linhas(ao90).map((l) => l.split("\t"))) {
+      AO.set(c[0], c[1]);
+      if (c[2] === "estrito") CALADAS.add(c[1]);
+    }
+    for (const c of linhas(acentos).map((l) => l.split("\t"))) if (!AO.has(c[0])) AO.set(c[0], c[1]);
+  }
+  const OIDE = /oi(?=(?:de|co|ca)s?$)/gu;
+
+  function dizConsoante(p) {
+    if (PRONUNCIADAS_LISTA.has(p)) return true;
+    if (CALADAS.has(p)) return false;
+    return PRONUNCIADAS.test(p);
+  }
+
+  function mudas(p, forcar = false) {
+    // a consoante diz-se, e o e e o o antes dela ficam abertos, como em sílaba fechada («secção», «opção», «adepto»)
+    if (!forcar && dizConsoante(p)) return p.replace(/[eo](?=[cp][cçt])/gu, (v) => v.toUpperCase());
     return p.replace(/(?<=[iuáéíóúâêô])[cp](?=[cçt])/gu, "").replace(/([aeo])[cp](?=[cçt])/gu, (_, v) => v.toUpperCase());
+  }
+
+  // a palavra na grafia de antes do Acordo («fatura» → «factura»), as do Brasil na de Portugal («seção» → «secção»)
+  function preAo(p) {
+    if (BR_PT.has(p)) return BR_PT.get(p);
+    const q = AO.get(p);
+    if (q === undefined) return /[áéíóúâêô]/u.test(p) ? p : p.replace(OIDE, "ói");
+    return dizConsoante(q) ? mudas(q, true) : q;
   }
 
   // a palavra em unidades: vogais ["V", base, acento] e consoantes ["C", letra] (os dígrafos juntos)
@@ -131,7 +192,12 @@
   }
 
   function palavra(p) {
+    p = preAo(p);
     let fora = palavraRegras(p);
+    // o «-el» final tónico é aberto (pronuncia-pt 0.3.0)
+    const n = fora.length;
+    if (p.endsWith("el") && n >= 2 && fora[n - 1][0] === "l" && fora[n - 2][0] === "e" && fora[n - 2][1] === 1)
+      fora = fora.slice(0, n - 2).concat([["ɛ", 1], ["l", 0]]);
     if (ABERTAS.has(p)) fora = fora.map(([f, a]) => (a ? [({ e: "ɛ", o: "ɔ" })[f] || f, a] : [f, a]));
     return fora;
   }
@@ -145,7 +211,7 @@
   function palavraRegras(p0) {
     if (Object.prototype.hasOwnProperty.call(EXCECOES, p0))
       return EXCECOES[p0].split(" ").map((f) => (f.startsWith("ˈ") ? [f.slice(1), 1] : [f, 0]));
-    const p = mudas(p0);
+    const p = mudas(TREMA.has(p0) ? TREMA.get(p0) : p0);
     const u = unidades(p), nuc = nucleos(u), ton = tonica(p, u, nuc);
     const fora = [], salta = new Set(), n = u.length;
     const vogalSeg = (k) => k + 1 < n && u[k + 1][0] === "V";
@@ -306,6 +372,79 @@
   const palavrasDe = (parte) => parte.toLowerCase().split(/[\s\-]+/u).filter((w) => /[a-zà-ü]/u.test(w));
   const limpa = (w) => w.replace(/[^a-zà-üç]/gu, "");
 
+  // Os homógrafos que só o contexto separa (pronuncia-pt 0.3.0, _homografo): na dúvida, a vogal fechada.
+  const conj = (t) => new Set(t.split(/\s+/u).filter(Boolean));
+  const TER = conj(`ter tenho tens tem temos tendes têm tinha tinhas tínhamos tinham tive tiveste teve tivemos tiveram tenha
+tenhas tenhamos tenham tiver tiveres tivermos tiverem terá terás teremos terão terei teria terias teríamos teriam tendo
+tido`);
+  const MATAR = conj("matar mata matas matamos matam matava matavam matou matei mataram mate matem");
+  const SEDE_FORTE = conj("social nacional central regional distrital episcopal oficial administrativa principal europeia");
+  const SEDE_ABRE_DEPOIS = conj(`da do das dos social nacional central regional distrital episcopal oficial própria principal
+europeia administrativa actual atual nova antiga`);
+  const SEDE_ABRE_ANTES = conj("na à pela nova antiga cuja numa");
+  const SEDE_INSTITUICAO = conj(`concelho distrito freguesia governo campanha empresa associação junta câmara partido clube
+banco diocese bispado comarca sociedade cooperativa sindicato ordem misericórdia companhia federação`);
+  const SECA_VERBO_ANTES = conj("se ele ela você isto isso aquilo não já também nunca sempre ainda tudo quem");
+  const SECA_VERBO_DEPOIS = conj("ao à aos às depressa rapidamente devagar logo num numa sozinha sozinho");
+  const SECA_NOME_ANTES = conj("a uma grande esta essa aquela da na pela numa outra nova");
+  const COZINHA = conj(`tomate manteiga soja caril carne vinho natas mostarda cebola alho escabeche peixe cogumelos pimenta
+iogurte queijo limão laranja mel vinagre azeite`);
+  const MOLHO_COZINHA_ANTES = conj("cheiro sabor tacho prato pouco muito colher molheira tigela");
+  // 0.4.3 (29 Nov 2026): «colher» aberta no nome, fechada no verbo; «gosto», «almoço», «acordo» fechados nos nomes e abertos
+  // no verbo na 1.ª pessoa (como o _homografo do Python)
+  const DETERMINANTE = conj(`a o as os uma um umas uns da do das dos na no nas nos à ao às aos pela pelo pelas pelos numa num
+duma dum esta este estas estes essa esse essas esses aquela aquele aquelas aqueles cada outra outro sua seu suas seus minha
+meu minhas meus tua teu tuas teus nossa nosso vossa vosso meia meio duas dois três quatro primeira segunda última
+qualquer`);
+  const A_INFINITIVO = conj(`está estão estava estavam estou estamos esteve estiveram estar começa começam começou começaram
+começar andam anda andava andavam continua continuam continuar voltou voltaram vai vão vamos foi foram ir ia iam
+aprender aprendeu ensinar ensinou ajudar ajudou`);
+  const COLHER_DE = conj(`sopa chá café sobremesa pau madeira prata plástico metal açúcar sal azeite manteiga mel farinha arroz
+xarope leite iogurte`);
+  const VERBO_1P_ANTES = conj("eu não já sempre nunca também só hoje quando ainda mal raramente normalmente geralmente");
+  const GOSTO_NOME_ANTES = new Set([...DETERMINANTE, ...TER, ...conj(`com sem bom mau muito pouco tanto grande tal mesmo dá dava deu dão
+davam dar`)]);
+  const ACORDO_VERBO_DEPOIS = conj("cedo tarde às sempre todos todas muitas me");
+  const LESTE_ANTES = conj(`a de do ao no para pelo o lado vento ventos costa zona margem fronteira banda parte extremo europa
+oeste norte sul nordeste sudeste`);
+  function lesteCardeal(orto, n) {
+    const antes = n > 0 ? orto[n - 1] : "", depois = n + 1 < orto.length ? orto[n + 1] : "";
+    return LESTE_ANTES.has(antes) || ["do", "da", "dos", "das", "europeu", "europeia"].includes(depois);
+  }
+  function homografo(orto, n) {
+    const w = orto[n], antes = n > 0 ? orto[n - 1] : "", antes2 = n > 1 ? orto[n - 2] : "";
+    const depois = n + 1 < orto.length ? orto[n + 1] : "", depois2 = n + 2 < orto.length ? orto[n + 2] : "";
+    if (w === "sede" || w === "sedes") {
+      if (SEDE_FORTE.has(depois)) return "aberta";
+      if (TER.has(antes) || ["com", "de", "muita", "pouca", "tanta"].includes(antes) || (antes === "a" && MATAR.has(antes2))) return "fechada";
+      if (SEDE_ABRE_DEPOIS.has(depois) || SEDE_ABRE_ANTES.has(antes) || (depois === "de" && SEDE_INSTITUICAO.has(depois2))) return "aberta";
+      return "fechada";
+    }
+    if (w === "seca") {
+      if (SECA_NOME_ANTES.has(antes)) return "fechada";
+      if (SECA_VERBO_ANTES.has(antes) || SECA_VERBO_DEPOIS.has(depois) || (antes === "que" && n > 1 && depois)
+          || ["o", "os", "a", "as", "tudo", "bem", "mal"].includes(depois)) return "aberta";
+      return "fechada";
+    }
+    if (w === "colher" || w === "colheres") {
+      if (antes === "a" && A_INFINITIVO.has(antes2)) return "fechada";
+      if (w === "colheres" && !["se", "quando"].includes(antes)) return "aberta";
+      if (DETERMINANTE.has(antes) || ["com", "sem"].includes(antes) || (depois === "de" && COLHER_DE.has(depois2))) return "aberta";
+      return "fechada";
+    }
+    if (w === "gosto") return GOSTO_NOME_ANTES.has(antes) ? "fechada" : "aberta";
+    if (w === "almoço" || w === "acordo") {
+      if (VERBO_1P_ANTES.has(antes) || (w === "acordo" && ACORDO_VERBO_DEPOIS.has(depois))) return "aberta";
+      return "fechada";
+    }
+    if (w === "molho" || w === "molhos") {
+      if (["eu", "me", "te", "se", "nos"].includes(antes) || (antes === "de" && !MOLHO_COZINHA_ANTES.has(antes2))) return "aberta";
+      if (depois === "de" && !COZINHA.has(depois2)) return "aberta";
+      return "fechada";
+    }
+    return null;
+  }
+
   // O texto em peças: [true, pontuação] ou [false, [palavra, ...]], cada palavra uma lista de [fonema, acento].
   function pecas(texto) {
     const norm = normalizar(texto), pedacos = [];
@@ -314,13 +453,18 @@
       if (PONTUACAO.includes(parte)) { pedacos.push([true, parte]); continue; }
       pedacos.push([false, palavrasDe(parte).map((w) => palavra(limpa(w)))]);
     }
-    // «leste»: o ponto cardeal, depois destas palavras, é aberto
+    // «leste»: o ponto cardeal é aberto (lesteCardeal)
     const orto = norm.split(PARTE).filter((parte) => parte.trim() && !PONTUACAO.includes(parte)).flatMap((parte) => palavrasDe(parte).map(limpa));
     const seq = [];
     pedacos.forEach(([pont, v], i) => { if (!pont) v.forEach((_, j) => seq.push([i, j])); });
     seq.forEach(([i, j], n) => {
-      if (n < orto.length && orto[n] === "leste" && n > 0 && ["a", "de", "do", "ao", "no", "para", "pelo", "o"].includes(orto[n - 1]))
+      if (n < orto.length && orto[n] === "leste" && lesteCardeal(orto, n))
         pedacos[i][1][j] = pedacos[i][1][j].map(([f, a]) => (f === "e" && a ? ["ɛ", a] : [f, a]));
+    });
+    // os homógrafos de contexto (sede, seca, molho): a tónica abre quando a regra o pede, como no Python
+    seq.forEach(([i, j], n) => {
+      if (n < orto.length && homografo(orto, n) === "aberta")
+        pedacos[i][1][j] = pedacos[i][1][j].map(([f, a]) => (a ? [({ e: "ɛ", o: "ɔ" })[f] || f, a] : [f, a]));
     });
     // a sibilante final: z antes de vogal, ʒ antes de consoante vozeada, ʃ no resto
     seq.forEach(([i, j], n) => {
@@ -384,7 +528,7 @@
     return { simbolos, ids: simbolos.map((s) => ID.get(s)), acento, desconhecidos };
   }
 
-  const API = { VERSAO, CONSOANTES, VOGAIS, SIMBOLOS, definirAbertas, pecas, fonemas, fichas, cardinal, porExtenso };
+  const API = { VERSAO, CONSOANTES, VOGAIS, SIMBOLOS, definirAbertas, definirTabelas, pecas, fonemas, fichas, cardinal, porExtenso };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else raiz.PronunciaPT = API;
 })(typeof self !== "undefined" ? self : this);

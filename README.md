@@ -2,77 +2,145 @@
 
 A small European Portuguese text-to-speech model, built on
 [tiny-voca](https://github.com/n4ze3m/tiny-voca) by Muhammed Nazeem. Two
-invented voices, F3 (female) and M1 (male), 4.5M parameters including the
-waveform generator, 18 MB, 24 kHz. It runs about 150 times faster than real
-time on four CPU threads (Apple M4 Pro).
+invented voices, F07 (female) and M02 (male), 4.5M parameters including the
+waveform generator, plus a 1.4M-parameter wave head for the male voice; 24 MB,
+24 kHz. On four CPU threads (Apple M4 Pro) the female voice runs 107 times
+faster than real time and the male voice 76 times.
 
 [Try it in your browser](https://joseruimemory.github.io/tiny-voca-pt-pt/) · [Weights and samples on Hugging Face](https://huggingface.co/joserui/tiny-voca-pt-pt) · [Leia-me em português](LEIA-ME.md)
 
-## What is different from tiny-voca
+## Versions
 
-- **Portuguese front end.** `pronuncia-pt/` turns European Portuguese text
-  into phonemes with rules and an exception list, without eSpeak or a
-  dictionary: the Lisbon pronunciation, reduced unstressed vowels,
-  /ʃ/ for final *s*, liaison before vowels, numbers read out.
-  It writes the eSpeak NG symbol set, which is also what the multilingual
-  phoneme recogniser used for alignment emits.
-- **Alignment.** Each Portuguese phoneme accepts the recogniser's labels for
-  it, so forced alignment works on Portuguese audio.
-- **Open and closed stressed vowels measured.** The stressed *e* and *o* of
-  514 words were classified as open or closed from their first formant in
-  the training audio (`pt-pt/scripts/medir_vogais.py`), and the front end
-  learned them (version 0.2.0).
+| Version | What it is | Voices | Pronunciation |
+|---|---|---|---|
+| 1.0 | trained from scratch, 104,000 steps | F3, M1 | pronuncia-pt 0.1 |
+| 1.1 | 1.0 fine-tuned 16,000 steps with measured open and closed vowels | F3, M1 | pronuncia-pt 0.2.0 (`pronuncia-pt/`) |
+| **2.0** | a new model, trained from scratch on a new corpus, 120,000 steps, tuned 5,000 more; a wave head for the male voice | **F07, M02** | **pronuncia-pt 0.4.3** (`pronuncia-pt-0.4/`) |
 
-The model architecture, losses and training code are tiny-voca's, unchanged
-except for the phoneme inventory.
+A fine-tune raises the minor number; a new model raises the major one. Each
+checkpoint checks that it is used with the pronunciation it was made for.
+
+## What is new in 2.0
+
+- **A new corpus:** 38,490 sentences written in Portugal (news, Common Voice,
+  the author's blogs, Ciberdúvidas, books and novels, public domain gardening
+  booklets, and 600 sentences written for the hard cases), about three times
+  the text of 1.1.
+- **A new teacher, chosen by ear by a native speaker:** Qwen3-TTS 1.7B Base,
+  in in-context mode, over Sopro (the 1.1 teacher), Chatterbox, Kokoro and Piper.
+- **New voices,** F07 and M02, chosen by ear from 22 designed ones.
+- **The 1990 spelling read as in Portugal:** «fatura», «arquiteto» and
+  «direção» get the open vowel the silent consonant used to give; the *c* and
+  *p* still pronounced in Portugal («secção», «opção», «adepto») are spoken;
+  Brazilian spellings such as «seção» are read the Portuguese way.
+- **Homographs from context:** «sede», «leste», «seca», «molho», «colher»,
+  «gosto», «almoço», «acordo»; numbers that keep the vowel of their base
+  («novecentos»); «amanhã» with the open first *a*.
+- **Yes/no questions rise at the end,** as in European Portuguese, drawn on
+  the predicted pitch at synthesis time (`--no-question-rise` turns it off);
+  questions with a question word stay falling. For the male voice, when the
+  last syllable of a question would come out whispered, its voicing is
+  reinforced, never louder than the rest of the sentence. The male voice's predicted pitch is also smoothed
+  from frame to frame before the oscillator, within each voiced run.
+- **A male voice without the metallic sound:** the model tuned 5,000 more steps
+  with more weight on the critics, and a small neural wave head for the male
+  voice (1.4M parameters, trained with the rest frozen) that corrects the
+  vocoder's waveform in the STFT domain and keeps the oscillator's pitch. The
+  native listener who chose the voices: «o metálico desapareceu praticamente,
+  vamos dizer 90%» (practically gone, say 90 %).
+- **The browser demo speaks like the package,** rise, reinforcement and wave
+  head included.
 
 ## Install and run
 
 ```bash
 git clone https://github.com/joseruimemory/tiny-voca-pt-pt.git
 cd tiny-voca-pt-pt
-pip install -e . -e ./pronuncia-pt
-hf download joserui/tiny-voca-pt-pt --local-dir weights
+pip install -e . -e ./pronuncia-pt-0.4
+hf download joserui/tiny-voca-pt-pt tiny-voca-pt-pt-2.0.pt --local-dir weights
 export TINY_VOCA_FRONTEND=pt          # before Python starts: the inventory is fixed at import
-python -m tiny_voca.infer --checkpoint weights/tiny-voca-pt-pt.pt \
-  --voice F3 --text "Bom dia. Hoje vamos ao jardim." --output bom-dia.wav
+python -m tiny_voca.infer --checkpoint weights/tiny-voca-pt-pt-2.0.pt \
+  --voice F07 --text "Bom dia. Já regaste as couves?" --output bom-dia.wav
 ```
 
-Voices: `F3`, `M1`. Options as in tiny-voca: `--speed`, `--pitch-shift`,
-`--pitch-range`, `--text-file`.
+Voices: `F07`, `M02`. Options as in tiny-voca: `--speed`, `--pitch-shift`,
+`--pitch-range`, `--text-file`, and `--no-question-rise`.
 
-## Data
+For 1.1, install `./pronuncia-pt` instead and use its checkpoint
+(`tiny-voca-pt-pt.pt`, as published at Hugging Face revision
+`9d547821151d1f009eada6f49b5be73af77ae245`) with the voices `F3` and `M1`.
+
+## Data and training (2.0)
 
 | | |
 |---|---|
-| Sentences | 13,582, from Common Voice Portuguese (CC0), filtered to European usage (`pt-pt/scripts/filtrar.py`, from 41,139) |
-| Voices | F3 and M1, designed from text descriptions in Qwen3-TTS VoiceDesign: not the voice of any real person |
-| Speech | Every sentence spoken by both voices with Sopro (`samuel-vitorino/sopro-v2-turbo`), which gives them the Portuguese accent |
-| Size | 27,163 clips, 22.8 h, 24 kHz; split by sentence: 26,643 train, 236 validation, 284 test |
+| Sentences | 38,490 from Portugal, 406,091 words |
+| Speech | 76,980 clips, 74.39 h, generated on three Macs with Qwen3-TTS Base; 65,986 clips (65.04 h) kept after alignment and filters |
+| Corrections on the data | help spellings for the teacher, the European question rise added by PSOLA, pauses at commas, filters for «vezinhos» and for [ʃ] before vowels |
+| Training | 120,000 steps from scratch, adversarial from step 8,000, 60.5 h on one Mac mini M4 Pro (64 GB), PyTorch MPS; then 5,000 steps of tuning (adversarial 1.2, STFT 3), and the male voice's wave head, 5,000 steps with the rest frozen |
 
-The speech is synthetic. The model learns the accent of the system that made
-the data, and its mistakes.
+The published dataset holds the part whose text may be redistributed (Common
+Voice, the public domain booklets, the sentences written for the project and,
+with his permission, the author's blog sentences): see its
+[card](https://huggingface.co/datasets/joserui/tiny-voca-pt-pt-data). The
+model architecture, losses and training code are tiny-voca's, unchanged
+except for the phoneme inventory, plus the wave head (`src/tiny_voca/wave_head.py`).
 
-## Training
+## Evaluation
 
-On one Mac mini M4 Pro (64 GB), PyTorch MPS, tiny-voca's recipe:
+Word error rate, measured locally with the
+[Open TTS Leaderboard](https://huggingface.co/spaces/hf-audio/open_tts_leaderboard)
+code (lower is better):
 
-| Stage | Steps | Time |
-|---|---:|---:|
-| v1, from scratch (adversarial from step 8,000) | 104,000 | 52.6 h |
-| v2, fine-tuned with the corrected vowels | +16,000 | 8.1 h |
-| Total | 120,000 | 60.7 h |
+| Model, voice | Leaderboard average (MiniMax, ZTTS2) | 149 European sentences, Qwen3-ASR | Same, Apple speech recognition |
+|---|---:|---:|---:|
+| 1.1, F3 | 2.30 | 2.82 | 1.67 |
+| 1.1, M1 | 2.63 | 2.66 | 1.88 |
+| 2.0, F07 | 2.75 | 3.39 | 1.57 |
+| 2.0, M02 | 2.40 | 3.19 | 1.72 |
 
-The scripts are in `pt-pt/`: `scripts/gerar.py` (data), `treinar-v1.sh`,
-`afinar-v2.sh`, `continuar-v2.sh`, `config-v1.json`.
+On the leaderboard's own measure, the 2.0 female voice trails 1.1 F3; its
+Portuguese sets are mostly Brazilian text and its recogniser hears mostly
+Brazilian Portuguese. On sentences from Portugal, with Apple's recogniser
+(a single Portuguese model), 2.0 is slightly ahead of 1.1, by two or three
+words out of about 1,915.
+
+## Limitations
+
+- «molho» (sauce) comes out as «mólho»: the teacher says it open in both
+  meanings, and two attempts to close it made other things worse.
+- «a seca» (drought) is said «sêca», the Lisbon norm.
+- By the measure (2 semitones or more), the male voice does not rise in 7 of
+  32 yes/no test questions; the native listener found all seven fine.
+- The speech it learned from is synthetic, so it has the teacher's accent and
+  some of its mistakes. Pronunciation comes from rules: unusual words, foreign
+  names and abbreviations can come out wrong.
+
+Please do not use the voices to pass as a real person.
+
+## In the browser
+
+[`docs/`](docs/) is the demo page, served by GitHub Pages: the model as ONNX
+(exported with `--external-noise --rise-inputs`, the male voice's wave head
+inside it, 35.6 MB, run by ONNX Runtime Web),
+pronuncia-pt in JavaScript (`docs/pronuncia.js`) and the question rise and
+reinforcement in JavaScript (`docs/subida.js`). The JavaScript gives exactly
+the phonemes of the Python package (`node docs/test/conferir.mjs`: 13,657
+texts) and exactly the rise and reinforcement of the PyTorch model
+(`docs/test/conferir_subida.mjs`).
 
 ## Credits and licence
 
 - tiny-voca, by Muhammed Nazeem: the model, training code and recipe
   (Apache-2.0). Its original README is kept as `README.tiny-voca.md`.
-- Sopro, by Samuel Vitorino (Apache-2.0): the Portuguese speech of the data.
-- Qwen3-TTS VoiceDesign, by the Qwen team (Apache-2.0): the two voices.
-- Common Voice, Mozilla (CC0): the sentences.
+- Qwen3-TTS Base and VoiceDesign, by the Qwen team (Apache-2.0): the speech of
+  the 2.0 data and its two voices. Chatterbox, by Resemble AI (MIT): the bridge
+  that gave the designed voices their Lisbon accent. Sopro, by Samuel Vitorino
+  (Apache-2.0): the speech of the 1.1 data.
+- Common Voice, Mozilla (CC0): part of the sentences.
+- The Natura dictionaries (José João de Almeida, Universidade do Minho): the
+  spelling tables of pronuncia-pt 0.4, published under MPL 1.1
+  (`pronuncia-pt-0.4/LICENCA-TABELAS.md`).
 - `facebook/wav2vec2-lv-60-espeak-cv-ft`: phoneme recognition for alignment
   (training only).
 
@@ -87,13 +155,11 @@ Apache-2.0, as tiny-voca. See `LICENSE` and `NOTICE`.
 }
 ```
 
-Please do not use the voices to pass as a real person.
+## 1.1
 
-## In the browser
-
-[`docs/`](docs/) is the demo page, served by GitHub Pages: the model as ONNX
-(`onnx/model.onnx` on Hugging Face, run by ONNX Runtime Web) and pronuncia-pt rewritten in
-JavaScript (`docs/pronuncia.js`). The JavaScript gives exactly the phonemes and
-model tokens of the Python package: `docs/test/vectores.py` writes test vectors
-with Python and `node docs/test/conferir.mjs` checks them (all 13,582 training
-sentences and 32 hard cases agree).
+1.1 was trained on 13,582 Common Voice sentences filtered to European usage,
+spoken by Sopro in two voices (27,163 clips, 22.8 h): 104,000 steps from
+scratch (52.6 h) and a 16,000-step fine-tune after the stressed *e* and *o* of
+514 words were measured as open or closed in the audio (8.1 h). Its scripts
+are in `pt-pt/` (`scripts/gerar.py`, `treinar-v1.sh`, `afinar-v2.sh`,
+`continuar-v2.sh`, `config-v1.json`).

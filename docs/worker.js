@@ -4,14 +4,15 @@
 // ready, sentence (com o áudio, logo que é feito), done (o clipe inteiro), error.
 
 const ORT = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
-importScripts("pronuncia.js", ORT + "ort.wasm.min.js");
+importScripts("pronuncia.js", "subida.js", ORT + "ort.wasm.min.js");
 
 let session, config;
 const status = (text, progress) => postMessage({ type: "status", text, progress });
 
 // Muda quando os ficheiros de assets/ mudarem, para o navegador os ir buscar de novo.
-const VERSION = "1";
-const MODELO = "https://huggingface.co/joserui/tiny-voca-pt-pt/resolve/main/onnx/model.onnx";
+const VERSION = "2";
+// a 2.0, exportada com --external-noise --rise-inputs, fixa no commit da subida ao Hugging Face (29 Nov 2026)
+const MODELO = "https://huggingface.co/joserui/tiny-voca-pt-pt/resolve/2c23b593704fa1359faaf6df9599c68077c3b3b7/onnx/tiny-voca-pt-pt-2.0.onnx";
 
 // O que se descarrega fica na cache do navegador: a segunda visita começa sem rede.
 async function download(url, label) {
@@ -49,7 +50,11 @@ async function load() {
   // os símbolos do modelo têm de ser, pela mesma ordem, os da pronúncia: senão as fichas não querem dizer nada
   if (JSON.stringify(config.symbols) !== JSON.stringify(PronunciaPT.SIMBOLOS)) throw new Error("the phonemizer and the model disagree on the symbols");
   PronunciaPT.definirAbertas(await (await fetch("assets/abertas.txt?v=" + VERSION)).text());
-  // o modelo vem do Hugging Face (21 MB): o .gitignore do original deixa os .onnx fora do git, e assim o repositório
+  // as tabelas da pronúncia 0.4 (o mapa do Acordo, as consoantes ditas, o trema, as grafias do Brasil, os acentos)
+  const tabela = async (nome) => (await fetch("assets/" + nome + "?v=" + VERSION)).text();
+  PronunciaPT.definirTabelas({ pronunciadas: await tabela("pronunciadas.txt"), brpt: await tabela("br-pt.tsv"),
+    trema: await tabela("trema.tsv"), ao90: await tabela("ao90.tsv"), acentos: await tabela("ao90-acentos.tsv") });
+  // o modelo vem do Hugging Face (36 MB, com a cabeça de onda da M02): o .gitignore do original deixa os .onnx fora do git, e assim o repositório
   // não carrega com ele
   const bytes = await download(MODELO, "Loading the model");
   status("Starting the model");
@@ -94,16 +99,66 @@ function fit(sentence) {
   return [...fit(words.slice(0, half).join(" ")), ...fit(words.slice(half).join(" "))];
 }
 
-async function synthesize(phones, voice, speed) {
+// O ruído do oscilador, gaussiano, com a semente de cada elocução (o Python usa a do torch; aqui, um gerador próprio:
+// o som é do mesmo género, as amostras não são as mesmas).
+function ruido(n, semente) {
+  let a = (semente + 0x9e3779b9) >>> 0;
+  const aleatorio = () => {                               // mulberry32
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const x = new Float32Array(n);
+  for (let i = 0; i < n; i += 2) {                        // Box-Muller
+    const r = Math.sqrt(-2 * Math.log(1 - aleatorio())), th = 2 * Math.PI * aleatorio();
+    x[i] = r * Math.cos(th);
+    if (i + 1 < n) x[i + 1] = r * Math.sin(th);
+  }
+  return x;
+}
+
+// Uma elocução, como o TinyVoca.synthesize. Uma afirmação faz uma passagem só: o ruído vai com folga (o gerador dá as
+// mesmas primeiras amostras qualquer que seja o comprimento, e o grafo só usa as que precisa). Uma pergunta de sim ou não
+// aproveita essa passagem para os quadros e a prosódia previstos, e faz mais uma com a subida; na voz que o pede, e só
+// se o fim se perdeu, mais as do reforço (até seis, uma por escala).
+const FOLGA_QUADROS = 16;     // quadros por ficha no ruído da primeira passagem (as frases da prova dão 5 a 8)
+async function synthesize(phones, voice, speed, sobe, semente) {
   const count = phones.ids.length;
   const integers = (values) => new ort.Tensor("int64", BigInt64Array.from(values.map(BigInt)), [1, count]);
   const scalar = (value) => new ort.Tensor("float32", Float32Array.from([value]), [1]);
-  const output = await session.run({
+  const frames = (values) => new ort.Tensor("float32", values, [1, values.length]);
+  const run = async (noise, offset, boost) => session.run({
     tokens: integers(phones.ids), stress: integers(phones.acento),
     voice: new ort.Tensor("int64", BigInt64Array.from([BigInt(voice)]), [1]),
     speed: scalar(speed), pitch_shift: scalar(0), pitch_range: scalar(1),
+    noise: new ort.Tensor("float32", noise, [1, noise.length]), pitch_offset: frames(offset), voice_boost: frames(boost),
   });
-  return output.audio.data;
+  const nada = new Float32Array(1);
+  let noise = ruido(config.hop * Math.min(config.max_frames, Math.ceil(FOLGA_QUADROS * count / speed) + 64), semente);
+  let primeira;
+  try {
+    primeira = await run(noise, nada, nada);
+  } catch (error) {             // mais quadros do que a folga: o ruído inteiro
+    noise = ruido(config.hop * config.max_frames, semente);
+    primeira = await run(noise, nada, nada);
+  }
+  const durations = Array.from(primeira.durations.data, Number);
+  const n = durations.reduce((s, d) => s + d, 0) * config.hop;
+  const o = { pitch: primeira.pitch.data, voicing: primeira.voicing.data, energy: primeira.energy.data,
+              voice_ratio: primeira.voice_ratio.data, durations };
+  const subida = sobe ? SubidaPT.desvioSubida(o, phones.ids, phones.acento, config) : null;
+  if (!subida) return primeira.audio.data.slice(0, n);
+  const ouvida = await run(noise, subida.desvio, nada);
+  const w0 = ouvida.audio.data.slice(0, n);
+  if (!subida || !config.voice_boost.speakers.includes(config.voices[voice])) return w0;
+  if (SubidaPT.ouveSe(w0, ouvida.f0.data, subida.troco, o.voicing, config)) return w0;
+  const reforco = SubidaPT.reforcoQuadros(o.voice_ratio, o.voicing, subida.troco, config);
+  const falar = async (escala) => {
+    const b = escala === 1.0 ? reforco : reforco.map((x) => Math.fround(x * Math.fround(escala)));
+    return (await run(noise, subida.desvio, b)).audio.data.slice(0, n);
+  };
+  return (await SubidaPT.reforcar(w0, falar, config)).onda;
 }
 
 // O modelo passa às vezes de 1,0, o que cortaria no ficheiro de 16 bits: o clipe inteiro baixa então.
@@ -124,9 +179,11 @@ async function speak({ id, text, voice, speed }) {
     const utterances = fit(list[index]);
     const spoken = PronunciaPT.fonemas(list[index]);
     phonemeTime += performance.now() - mark;
-    for (const phones of utterances) {
+    const pergunta = SubidaPT.simNao(list[index]);
+    for (let u = 0; u < utterances.length; u++) {
+      const phones = utterances[u];
       mark = performance.now();
-      const audio = await synthesize(phones, voice, speed);
+      const audio = await synthesize(phones, voice, speed, pergunta && u === utterances.length - 1, chunks.length);
       modelTime += performance.now() - mark;
       chunks.push(audio);
       const heard = audio.slice();

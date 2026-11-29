@@ -97,8 +97,8 @@
     <div class="exemplos" id="examples"></div>
     <div class="comandos">
       <div class="vozes" role="radiogroup" aria-label="Voice">
-        <label><input type="radio" name="voice" value="0" checked><span>F3</span></label>
-        <label><input type="radio" name="voice" value="1"><span>M1</span></label>
+        <label><input type="radio" name="voice" value="0" checked><span>F07</span></label>
+        <label><input type="radio" name="voice" value="1"><span>M02</span></label>
       </div>
       <label class="velocidade">Speed <input id="speed" type="range" min="0.7" max="1.4" step="0.05" value="1"><output id="speed-value">1.00</output></label>
       <button id="speak" disabled>Speak</button>
@@ -119,10 +119,10 @@
   </section>
 
   <section class="numeros">
-    <div><b>4.5M</b><span>parameters, waveform generator included; 21 MB (ONNX)</span></div>
-    <div><b>22.8 h</b><span>of synthetic speech, 27,163 clips</span></div>
-    <div><b>60.7 h</b><span>of training on a Mac mini M4 Pro, 64 GB</span></div>
-    <div><b>24 kHz</b><span>mono; voices F3 and M1, invented</span></div>
+    <div><b>4.5M</b><span>parameters, waveform generator included, plus a 1.4M wave head for the male voice; 36 MB (ONNX)</span></div>
+    <div><b>74.4 h</b><span>of synthetic speech, 76,980 clips of 38,490 sentences from Portugal</span></div>
+    <div><b>65.6 h</b><span>of training on two Mac minis M4 Pro, 64 GB</span></div>
+    <div><b>24 kHz</b><span>mono; voices F07 and M02, invented; yes/no questions rise at the end</span></div>
   </section>
   <footer>
     <nav>
@@ -132,9 +132,9 @@
       <a href="https://github.com/n4ze3m/tiny-voca">tiny-voca</a>
     </nav>
     <p>The architecture and the training recipe are <a href="https://github.com/n4ze3m/tiny-voca">tiny-voca</a>'s, by
-       Muhammed Nazeem; this model was trained from scratch on European Portuguese. The voices were designed in
-       Qwen3-TTS and spoken by Sopro; the sentences come from Common Voice. Pronunciation comes from rules
-       (pronuncia-pt), so foreign names and abbreviations can come out wrong. The first visit downloads about 21 MB.
+       Muhammed Nazeem; this model (2.0) was trained from scratch on European Portuguese. The voices were designed in
+       Qwen3-TTS and spoken by Qwen3-TTS Base; the sentences were written in Portugal. Pronunciation comes from rules
+       (pronuncia-pt), so foreign names and abbreviations can come out wrong. The first visit downloads about 36 MB.
        Apache-2.0. Please do not use it to pass as a real person.</p>
   </footer>
 </main>

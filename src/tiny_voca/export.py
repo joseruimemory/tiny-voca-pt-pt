@@ -21,6 +21,20 @@ Inputs
 Outputs
     audio        float32 [1, samples]
     durations    int64 [1, N]   frames per token (``hop`` samples each)
+
+With ``--rise-inputs`` (28 Nov 2026, the 2.0 demo) the graph takes two more
+inputs, after ``noise`` when there is one, and gives five more outputs, so that
+the European Portuguese question rise and the reinforcement of a whispered
+question ending (``TinyVoca.question_rise`` and ``_boost_lost_rise``) can be
+computed outside the graph exactly as ``TinyVoca.synthesize`` computes them:
+    pitch_offset float32 [1, K]  added to the oscillator's log F0, frame by frame
+                                 (K frames or fewer; missing frames are 0)
+    voice_boost  float32 [1, K]  dB more harmonic over noise, frame by frame
+    pitch        float32 [1, F]  predicted log F0 (what the decoder sees)
+    voicing      float32 [1, F]  predicted voicing (> 0 is voiced)
+    energy       float32 [1, F]  predicted normalized log energy
+    voice_ratio  float32 [1, F]  ``SourceFilter.voice_ratio`` of the frames
+    f0           float32 [1, F]  the oscillator's F0 in Hz, offset included
 """
 
 import argparse
@@ -32,11 +46,14 @@ import torch
 from torch import nn
 import torch.nn.functional as F
 
+from . import model as tm
 from .infer import load_model, match_frontend
 from .text import SYMBOLS, frontend_fingerprint, frontend_identity
 
 INPUTS = ("tokens", "stress", "voice", "speed", "pitch_shift", "pitch_range")
 OUTPUTS = ("audio", "durations")
+RISE_INPUTS = ("pitch_offset", "voice_boost")
+RISE_OUTPUTS = ("pitch", "voicing", "energy", "voice_ratio", "f0")
 
 
 def _cepstrum_matrices(positions, fft):
@@ -68,10 +85,11 @@ def _synthesis_kernel(window):
 class Exportable(nn.Module):
     """Single-utterance synthesis in ONNX-friendly operations."""
 
-    def __init__(self, model, external_noise=False):
+    def __init__(self, model, external_noise=False, rise_inputs=False):
         super().__init__()
         self.model = model
         self.external_noise = external_noise
+        self.rise_inputs = rise_inputs
         c = model.config
         v = model.vocoder
         causal = list(range(c.cep_causal))
@@ -88,6 +106,16 @@ class Exportable(nn.Module):
             self.register_buffer(f"{name}_envelope", (window.double() ** 2).float()[None, None].contiguous(), persistent=False)
         self.register_buffer("ramp", torch.arange(c.hop, dtype=torch.float32) / c.hop, persistent=False)
         self.phase_steps = 1 << 24
+        # the optional wave head (TinyVoca.attach_wave_head), with its STFT as convolutions
+        head = model.wave_head
+        self.wave_head_ids = [c.speakers.index(s) for s in model.wave_head_speakers] if head is not None else []
+        if self.wave_head_ids:
+            real, imaginary = _analysis_kernels(head.window)
+            self.register_buffer("head_analysis_real", real, persistent=False)
+            self.register_buffer("head_analysis_imaginary", imaginary, persistent=False)
+            self.register_buffer("head_synthesis", _synthesis_kernel(head.window), persistent=False)
+            self.register_buffer("head_envelope", (head.window.double() ** 2).float()[None, None].contiguous(), persistent=False)
+            self.register_buffer("head_voices", torch.tensor(self.wave_head_ids), persistent=False)
 
     def _filter(self, source, real, imaginary, name, fft, hop):
         """Multiply the STFT of ``source`` [1, samples] by a response given as
@@ -133,7 +161,7 @@ class Exportable(nn.Module):
         wave = core + (harmonics - whole) * torch.cos((whole + 1) * theta)
         return wave * torch.sqrt(2.0 / harmonics)
 
-    def _vocoder(self, hidden, f0, total, noise):
+    def _vocoder(self, hidden, f0, total, noise, boost=None):
         c = self.model.config
         v = self.model.vocoder
         last = total - 1
@@ -148,6 +176,9 @@ class Exportable(nn.Module):
         envelope = envelope * torch.cat((v.causal_lifter, v.anti_lifter))
         gain = h[..., split:].flatten(1).index_select(1, sub)[..., None]
         envelope = torch.cat((envelope[..., :1] + gain, envelope[..., 1:]), dim=-1)
+        if boost is not None:   # as SourceFilter(voice_boost=): half up in the harmonic gain, half down in the noise
+            lift = 0.5 * math.log(10) / 20 * boost[..., None]
+            envelope = torch.cat((envelope[..., :1] + lift.index_select(1, here), envelope[..., 1:]), dim=-1)
         harmonic_real, harmonic_imaginary = self._response(envelope, self.harmonic_real, self.harmonic_imaginary)
         # Noise branch.
         n = v.noise(hidden)
@@ -156,6 +187,8 @@ class Exportable(nn.Module):
         shape = n[..., :c.noise_cep].index_select(1, torch.div(sub, steps, rounding_mode="floor")) * v.noise_lifter
         gain = n[..., c.noise_cep:].flatten(1).index_select(1, sub)[..., None]
         shape = torch.cat((shape[..., :1] + gain, shape[..., 1:]), dim=-1)
+        if boost is not None:
+            shape = torch.cat((shape[..., :1] - lift.index_select(1, torch.div(sub, steps, rounding_mode="floor")), shape[..., 1:]), dim=-1)
         noise_real, noise_imaginary = self._response(shape, self.noise_real, self.noise_imaginary)
         pulses = self._pulses(f0)
         if noise is None:
@@ -165,7 +198,35 @@ class Exportable(nn.Module):
         return (self._filter(pulses, harmonic_real, harmonic_imaginary, "synth", c.synth_fft, c.synth_hop)
                 + self._filter(noise, noise_real, noise_imaginary, "noise", c.noise_fft, c.noise_hop))
 
-    def forward(self, tokens, stress, voice, speed, pitch_shift, pitch_range, noise=None):
+    def _wave_head(self, audio, acoustic, voice):
+        """WaveHead.forward for one utterance (torch.stft and istft with center=True as convolutions), on the
+        voices that have it; the others get ``audio`` unchanged (plus exactly zero)."""
+        if not self.wave_head_ids:
+            return audio
+        head = self.model.wave_head
+        fft, hop = head.fft, head.hop
+        samples = audio.shape[1]
+        padded = F.pad(audio[:, None], (fft // 2, fft // 2))
+        s_real = F.conv1d(padded, self.head_analysis_real, stride=hop)          # [1, bins, frames + 1]
+        s_imaginary = F.conv1d(padded, self.head_analysis_imaginary, stride=hop)
+        magnitude = torch.sqrt(s_real * s_real + s_imaginary * s_imaginary)
+        a = acoustic.transpose(1, 2)
+        a = torch.cat((a, a[..., -1:]), dim=-1)
+        gain, rotation, real, imaginary = head.correction(magnitude, a, torch.ones_like(s_real[:, :1]))
+        energy = torch.sqrt((magnitude * magnitude).mean(1, keepdim=True) + 1e-8)
+        g = torch.exp(gain.clamp(-6.0, 3.0))
+        cos, sin = g * torch.cos(rotation), g * torch.sin(rotation)
+        product = torch.cat((s_real * cos - s_imaginary * sin + real * energy, s_real * sin + s_imaginary * cos + imaginary * energy), dim=1)
+        wave = F.conv_transpose1d(product, self.head_synthesis, stride=hop)
+        envelope = F.conv_transpose1d(torch.ones_like(s_real[:, :1]), self.head_envelope, stride=hop)
+        refined = (wave / envelope)[:, 0, fft // 2:fft // 2 + samples]
+        selected = (voice[:, None] == self.head_voices[None]).any(1).to(audio.dtype)[:, None]
+        return audio + selected * (refined - audio)
+
+    def forward(self, tokens, stress, voice, speed, pitch_shift, pitch_range, *extra):
+        extra = list(extra)
+        noise = extra.pop(0) if self.external_noise and extra else None
+        pitch_offset, voice_boost = (extra + [None, None])[:2] if self.rise_inputs else (None, None)
         m = self.model
         c = m.config
         token_mask = torch.ones_like(tokens, dtype=torch.bool)
@@ -197,8 +258,23 @@ class Exportable(nn.Module):
         pitch = mean + (prosody[..., 0] - mean) * pitch_range
         condition = torch.stack((pitch.clamp(-2.0, 1.5), voiced, prosody[..., 2].clamp(-4.5, 3.0)), dim=-1)
         acoustic = m.acoustic_stack(prosody_hidden + m.prosody_projection(condition), frame_mask)
-        f0 = (c.pitch_reference_hz * torch.exp(pitch + pitch_shift)).clamp(c.f0_min, c.f0_max)
-        return self._vocoder(acoustic, f0, total, noise), durations
+        # the oscillator's pitch, smoothed for the voices of PITCH_SMOOTH_SPEAKERS, as TinyVoca.synthesize does
+        oscillator = pitch + pitch_shift
+        smooth_ids = [c.speakers.index(s) for s in tm.PITCH_SMOOTH_SPEAKERS if s in c.speakers]
+        if smooth_ids:
+            smooth = (voice[:, None] == torch.tensor(smooth_ids, device=voice.device)[None]).any(1)[:, None]
+            oscillator = torch.where(smooth, tm.smooth_voiced_pitch(oscillator, voiced > 0), oscillator)
+        if not self.rise_inputs:
+            f0 = (c.pitch_reference_hz * torch.exp(oscillator)).clamp(c.f0_min, c.f0_max)
+            return self._wave_head(self._vocoder(acoustic, f0, total, noise), acoustic, voice), durations
+        # the rise and the reinforcement, given per frame from outside (zeros past the given length)
+        frames_now = torch.arange(total, device=tokens.device)
+        offset = F.pad(pitch_offset, (0, c.max_frames)).index_select(1, frames_now)
+        boost = F.pad(voice_boost, (0, c.max_frames)).index_select(1, frames_now)
+        f0 = (c.pitch_reference_hz * torch.exp(oscillator + offset)).clamp(c.f0_min, c.f0_max)
+        ratio = m.vocoder.voice_ratio(acoustic)
+        audio = self._wave_head(self._vocoder(acoustic, f0, total, noise, boost), acoustic, voice)
+        return audio, durations, pitch, voicing, prosody[..., 2], ratio, f0
 
 
 def example_inputs(length=24):
@@ -207,28 +283,46 @@ def example_inputs(length=24):
     return tokens, torch.zeros_like(tokens), torch.tensor([0]), one(1.0), one(0.0), one(1.0)
 
 
-def export(model, path, external_noise=False, opset=17):
-    wrapper = Exportable(model, external_noise).eval()
+def export(model, path, external_noise=False, opset=17, rise_inputs=False):
+    wrapper = Exportable(model, external_noise, rise_inputs).eval()
     inputs = example_inputs()
     names = list(INPUTS)
+    outputs = list(OUTPUTS) + (list(RISE_OUTPUTS) if rise_inputs else [])
     axes = {"tokens": {1: "tokens"}, "stress": {1: "tokens"}, "audio": {1: "samples"}, "durations": {1: "tokens"}}
     if external_noise:
         inputs = (*inputs, torch.randn(1, model.config.hop * model.config.max_frames))
         names.append("noise")
         axes["noise"] = {1: "noise_samples"}
+    if rise_inputs:
+        inputs = (*inputs, torch.zeros(1, 4), torch.zeros(1, 4))
+        names += list(RISE_INPUTS)
+        axes.update({"pitch_offset": {1: "offset_frames"}, "voice_boost": {1: "boost_frames"}})
+        axes.update({name: {1: "frames"} for name in RISE_OUTPUTS})
     with torch.no_grad():
-        torch.onnx.export(wrapper, inputs, str(path), input_names=names, output_names=list(OUTPUTS), dynamic_axes=axes,
+        torch.onnx.export(wrapper, inputs, str(path), input_names=names, output_names=outputs, dynamic_axes=axes,
                           opset_version=opset, do_constant_folding=True, dynamo=False)
     return path
 
 
-def metadata(model, checkpoint):
+def metadata(model, checkpoint, external_noise=False, rise_inputs=False):
     c = model.config
     state = torch.load(checkpoint, map_location="cpu", weights_only=True)
-    return {"sample_rate": c.sample_rate, "hop": c.hop, "voices": list(c.speakers), "symbols": list(SYMBOLS),
-            "max_tokens": c.max_tokens, "max_frames": c.max_frames, "step": state.get("step"),
-            "frontend": frontend_identity().get("phonemizer", "espeak"), "frontend_fingerprint": frontend_fingerprint(),
-            "inputs": list(INPUTS), "outputs": list(OUTPUTS)}
+    out = {"sample_rate": c.sample_rate, "hop": c.hop, "voices": list(c.speakers), "symbols": list(SYMBOLS),
+           "max_tokens": c.max_tokens, "max_frames": c.max_frames, "step": state.get("step"),
+           "frontend": frontend_identity().get("phonemizer", "espeak"), "frontend_fingerprint": frontend_fingerprint(),
+           "inputs": list(INPUTS) + (["noise"] if external_noise else []) + (list(RISE_INPUTS) if rise_inputs else []),
+           "outputs": list(OUTPUTS) + (list(RISE_OUTPUTS) if rise_inputs else [])}
+    if rise_inputs:
+        # the numbers of the question rise and of the reinforcement, so that the demo uses exactly the model's
+        from . import model as tm
+        out["rise"] = {"points": list(tm.RISE_POINTS), "target": list(tm.RISE_TARGET), "scale": tm.RISE_SCALE, "lead": tm.RISE_LEAD,
+                       "shortest": tm.RISE_SHORTEST, "gate_db": tm.RISE_GATE_DB, "voice_db": tm.RISE_VOICE_DB,
+                       "energy_scale": c.energy_scale, "vowel_tokens": [int(i) for i in torch.nonzero(model.vowel_tokens).flatten()]}
+        out["voice_boost"] = {"speakers": list(tm.VOICE_BOOST_SPEAKERS), "target_db": tm.VOICE_TARGET_DB, "max_db": tm.VOICE_MAX_DB,
+                              "aperiodicity": tm.VOICE_HEARD_APERIODICITY, "scales": list(tm.VOICE_BOOST_SCALES)}
+    if model.wave_head is not None:
+        out["wave_head"] = {"speakers": list(model.wave_head_speakers), "parameters": sum(p.numel() for p in model.wave_head.parameters())}
+    return out
 
 
 def main():
@@ -237,12 +331,14 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--external-noise", action="store_true", help="Take the noise signal as an input (for exact comparisons)")
     parser.add_argument("--opset", type=int, default=17)
+    parser.add_argument("--rise-inputs", action="store_true", help="Take the question rise and the voice boost as inputs (the 2.0 demo)")
     args = parser.parse_args()
     match_frontend(args.checkpoint)
     model = load_model(args.checkpoint, "cpu")
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    export(model, args.output, args.external_noise, args.opset)
-    args.output.with_suffix(".json").write_text(json.dumps(metadata(model, args.checkpoint), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    export(model, args.output, args.external_noise, args.opset, args.rise_inputs)
+    args.output.with_suffix(".json").write_text(json.dumps(metadata(model, args.checkpoint, args.external_noise, args.rise_inputs),
+                                                           ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {args.output} ({args.output.stat().st_size / 1e6:.1f} MB) and {args.output.with_suffix('.json').name}")
 
 

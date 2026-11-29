@@ -235,6 +235,27 @@ class LongTextTests(unittest.TestCase):
             self.assertEqual((rate, len(audio)), (network.config.sample_rate, len(expected)))
             self.assertLessEqual(float(abs(audio).max()), PEAK + 1e-6)
 
+    def test_the_command_takes_the_voices_of_the_checkpoint(self):
+        # 2.0 has F07 and M02 and 1.1 had F3 and M1: none of them is a default name of the configuration
+        import soundfile as sf
+        network = model(speakers=("F07", "M02"))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            export_model(network, root / "model.pt", 1, "test")
+            arguments = ["tiny-voca-speak", "--checkpoint", str(root / "model.pt"), "--text", "Hello there.", "--voice", "M02",
+                         "--output", str(root / "m02.wav")]
+            with patch("sys.argv", arguments), contextlib.redirect_stdout(io.StringIO()):
+                infer.main()
+            audio, _ = sf.read(root / "m02.wav")
+            expected, _ = speak_text(network, "Hello there.", "M02")
+            self.assertEqual(len(audio), len(expected))
+            said = io.StringIO()
+            arguments[arguments.index("M02")] = "F3"
+            with patch("sys.argv", arguments), contextlib.redirect_stderr(said), self.assertRaises(SystemExit) as stopped:
+                infer.main()
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn("choose from F07, M02", said.getvalue())
+
     def test_the_command_says_so_in_plain_words_when_nothing_could_be_read(self):
         network = model()
         with tempfile.TemporaryDirectory() as directory:

@@ -22,6 +22,82 @@ from torch import nn
 from torch.nn import functional as F
 from .config import Config
 from .text import PHONE_IDS, SYMBOL_TO_ID, VOWELS
+from .wave_head import WaveHead
+
+
+# European Portuguese yes/no questions fall to a low on the last stressed vowel
+# and rise to the end (H+L* LH%). Only about 2 % of the training questions
+# carried that rise, and the models did not learn it, so ``synthesize`` can draw
+# it on the predicted contour (``question_rise``; 25 Nov 2026). The target is
+# the one the teacher's clips were modified to for the C training data
+# (v3/gerar/ajustes/calibracao-subida.json, "alvo"): the median contour of the
+# macOS Joana voice's yes/no questions, its rise after the low point scaled by
+# 1.5, approved by ear. Semitones relative to the utterance's median voiced
+# pitch, at points from 0 = start of the last stressed vowel to 1 = last voiced
+# frame. Raising the oscillator's pitch here, before the waveform is made,
+# leaves the envelopes alone like PSOLA does, without its artefacts.
+RISE_POINTS = tuple(i / 20 for i in range(21))
+RISE_TARGET = (0.7, -0.14, -1.29, -2.55, -3.58, -4.38, -4.85, -5.21, -5.04, -4.64, -3.09,
+               -2.55, -1.67, -1.21, 0.35, 2.02, 3.94, 6.35, 7.79, 9.27, 10.04)
+RISE_SCALE = 0.40       # the whole contour scaled down: at full size it rose about 9.5 semitones, above the teacher x1.5
+                        # clips approved by ear (6.4), and «Porto» rose too much
+RISE_LEAD = 0.08        # seconds before the stressed vowel over which the offset fades in
+RISE_SHORTEST = 0.06    # seconds: a last stressed vowel with less voice after it gets no rise
+RISE_GATE_DB = 25.0     # the rise ends on the last frame that is heard as voice, as the data side measured it in
+                        # the audio: within this of the loud frames (95th percentile of the predicted energy) and
+RISE_VOICE_DB = 0.0     # with the harmonic gain above the noise gain by this (``SourceFilter.voice_ratio``). The
+                        # final unstressed vowel is often whispered ("noi-te", "Por-to"): voiced for the predictor,
+                        # breathy in the audio, and a rise drawn there is not heard
+
+
+# The male voice of the 2.0 (M02) whispers the last syllable of some yes/no
+# questions, and the rise drawn there is not heard (28 Nov 2026: 4 of 8 test
+# questions; the female voice F07 rose in all 8). For the voices listed here,
+# and only when the ending of the rise is not heard as voice in the audio
+# (the YIN aperiodicity at the pitch period, ``_rise_heard``), the harmonic gain
+# is raised and the noise gain lowered, half each, over the voiced frames of the
+# rise, until the harmonic-to-noise ratio of the source-filter heads reaches
+# VOICE_TARGET_DB (at most VOICE_MAX_DB more). The boost is then scaled down
+# until the boosted ending is no louder than the loudest sample of the rest of
+# the sentence, so that a peak limiter applied afterwards scales the audio
+# exactly as it would have without it; and every sample outside the boosted
+# ending is the one the unboosted synthesis gives.
+VOICE_BOOST_SPEAKERS = ("M02",)
+VOICE_TARGET_DB = 20.0
+VOICE_MAX_DB = 20.0
+VOICE_HEARD_APERIODICITY = 0.4  # the rise is lost when the median YIN aperiodicity of the second half of its voiced frames is above this
+VOICE_BOOST_SCALES = (1.0, 0.8, 0.6, 0.45, 0.3, 0.2)   # tried in this order against the peak of the rest of the sentence
+
+
+# The male voice of the 2.0 sounded metallic and wavered; smoothing its predicted pitch from frame to frame before
+# the oscillator, within each voiced run, was preferred by ear. The decoder still sees the predicted
+# contour, and the question rise is added after the smoothing.
+PITCH_SMOOTH_SPEAKERS = ("M02",)
+PITCH_SMOOTH_TAPS = (1.0, 2.0, 3.0, 2.0, 1.0)
+
+
+def _shift(x, d, fill=0.0):
+    """[B, F] -> out[:, i] = x[:, i + d], ``fill`` outside."""
+    if d > 0:
+        return F.pad(x, (0, d), value=fill)[:, d:]
+    return F.pad(x, (-d, 0), value=fill)[:, :d]
+
+
+def smooth_voiced_pitch(pitch, voiced, taps=PITCH_SMOOTH_TAPS):
+    """[B, F] ``pitch`` averaged with ``taps`` over the neighbours of the same voiced run; other frames unchanged."""
+    v = voiced.float()
+    run = torch.cumsum(torch.cat((torch.ones_like(v[:, :1]), (v[:, 1:] != v[:, :-1]).float()), dim=1), dim=1)
+    half = len(taps) // 2
+    num, den = torch.zeros_like(pitch), torch.zeros_like(pitch)
+    for j, w in enumerate(taps):
+        d = j - half
+        if d == 0:
+            same, p = v, pitch
+        else:
+            same, p = (_shift(run, d, -1.0) == run).float() * _shift(v, d) * v, _shift(pitch, d)
+        num = num + w * same * p
+        den = den + w * same
+    return torch.where(v > 0, num / den.clamp_min(1e-6), pitch)
 
 
 class UtteranceTooLong(ValueError):
@@ -191,6 +267,16 @@ class SourceFilter(nn.Module):
         self.register_buffer("synth_window", torch.hann_window(c.synth_fft), persistent=False)
         self.register_buffer("noise_window", torch.hann_window(c.noise_fft), persistent=False)
 
+    def voice_ratio(self, hidden):
+        """[B, frames] harmonic gain over noise gain in dB, from the two heads'
+        log gains (coefficient 0 plus the mean sub-frame gain): below 0 the
+        frame sounds breathy or whispered rather than voiced."""
+        c = self.config
+        h, n = self.harmonic(hidden.float()), self.noise(hidden.float())
+        harmonic = h[..., 0] * self.causal_lifter[0] + h[..., c.cep_causal + c.cep_anti:].mean(-1)
+        noise = n[..., 0] * self.noise_lifter[0] + n[..., c.noise_cep:].mean(-1)
+        return 20 / math.log(10) * (harmonic - noise)
+
     @staticmethod
     def _take(values, index):
         return values.gather(1, index[..., None].expand(-1, -1, values.shape[-1]))
@@ -208,7 +294,7 @@ class SourceFilter(nn.Module):
         # then the same whether it stands alone or is padded inside a batch.
         return filtered(F.pad(source, (0, fft // 2)), response, fft, hop, window)[:, :source.shape[-1]]
 
-    def forward(self, hidden, f0, lengths, noise=None, phase=None):
+    def forward(self, hidden, f0, lengths, noise=None, phase=None, voice_boost=None):
         c = self.config
         frames = hidden.shape[1]
         samples = frames * c.hop
@@ -224,12 +310,17 @@ class SourceFilter(nn.Module):
             causal = 0.5 * (self._take(h[..., :c.cep_causal], here) + self._take(h[..., :c.cep_causal], following)) * self.causal_lifter
             anti = 0.5 * (self._take(h[..., c.cep_causal:split], here) + self._take(h[..., c.cep_causal:split], following)) * self.anti_lifter
             causal = torch.cat((causal[..., :1] + h[..., split:].flatten(1).gather(1, sub)[..., None], causal[..., 1:]), dim=-1)
+            if voice_boost is not None:   # [B, frames] dB more harmonic over noise: half up here, half down in the noise
+                lift = 0.5 * math.log(10) / 20 * voice_boost.float()[..., None]
+                causal = torch.cat((causal[..., :1] + self._take(lift, here), causal[..., 1:]), dim=-1)
             harmonic_response = cepstrum_response(causal, anti, c.synth_fft)
             # Noise branch: one envelope per frame, four gains per frame for sharp consonants.
             n = self.noise(hidden)
             sub = self._subframes(frames, lengths, self.noise_steps)
             shape = self._take(n[..., :c.noise_cep], sub // self.noise_steps) * self.noise_lifter
             shape = torch.cat((shape[..., :1] + n[..., c.noise_cep:].flatten(1).gather(1, sub)[..., None], shape[..., 1:]), dim=-1)
+            if voice_boost is not None:
+                shape = torch.cat((shape[..., :1] - self._take(lift, sub // self.noise_steps), shape[..., 1:]), dim=-1)
             noise_response = cepstrum_response(shape, None, c.noise_fft)
             # Hold the last real pitch value through padding: the pitch glide inside an
             # utterance's final frame must not depend on what the batch was padded with.
@@ -262,12 +353,31 @@ class TinyVoca(nn.Module):
         self.prosody_projection = nn.Linear(3, c.channels)
         self.acoustic_stack = Stack(c, c.acoustic_layers)
         self.vocoder = SourceFilter(c)
+        # Optional neural wave head after the vocoder, for some voices only (attach_wave_head; not part of training).
+        self.wave_head, self.wave_head_speakers = None, ()
         phones = torch.zeros(c.vocab_size, dtype=torch.bool)
         phones[sorted(PHONE_IDS)] = True
         self.register_buffer("phone_tokens", phones, persistent=False)
         vowels = torch.zeros(c.vocab_size, dtype=torch.bool)
         vowels[[SYMBOL_TO_ID[v] for v in VOWELS]] = True
         self.register_buffer("vowel_tokens", vowels, persistent=False)
+
+    def attach_wave_head(self, entry):
+        """Put a trained WaveHead after the vocoder for ``entry["speakers"]``; the other voices are unchanged."""
+        head = WaveHead(**entry["shape"])
+        head.load_state_dict(entry["weights"], strict=True)
+        self.wave_head = head.to(self.phone_tokens.device).eval()
+        self.wave_head_speakers = tuple(entry["speakers"])
+
+    def _vocode(self, acoustic, f0, lengths, noise, speakers, voice_boost=None):
+        """The vocoder, then the wave head on the rows whose voice has one."""
+        wave = self.vocoder(acoustic, f0, lengths, noise=noise, voice_boost=voice_boost)
+        if self.wave_head is None:
+            return wave
+        rows = torch.tensor([self.config.speakers[int(s)] in self.wave_head_speakers for s in speakers], device=wave.device)
+        if not bool(rows.any()):
+            return wave
+        return torch.where(rows[:, None], self.wave_head(wave, acoustic, lengths), wave)
 
     def encode(self, tokens, stress, lengths, speakers):
         if tokens.ndim != 2 or stress.shape != tokens.shape or lengths.shape != (tokens.shape[0],) or speakers.shape != lengths.shape:
@@ -350,10 +460,120 @@ class TinyVoca(nn.Module):
         slow = slow / slow.std().clamp_min(1e-6)
         return ((2 * slow + fast) / 5 ** 0.5 * semitones * math.log(2) / 12).to(device)
 
+    def question_rise(self, prosody, acoustic, frame_mask, tokens, stress, durations, rows):
+        """([B, frames] log-F0 offsets, [(first, last) frame or None per row]):
+        the offsets bring the end of each row in ``rows``
+        (bools) to RISE_TARGET, as the data-side rise did (v3/gerar/ajustar.py,
+        ``contorno_alvo``): from the last stressed vowel to the last voiced frame
+        the pitch only goes up, to the target over the utterance median where
+        the smoothed prediction is below it; the offset fades in over RISE_LEAD
+        before the vowel and is held after the last voiced frame. Rows without
+        a stressed vowel or with too little voice after it are left as they are.
+        The last voiced frame is the last one heard as voice (RISE_GATE_DB,
+        RISE_VOICE_DB), as the data side measured it in the audio."""
+        frame_seconds = self.config.hop / self.config.sample_rate
+        decibels = 20 / math.log(10) * self.config.energy_scale     # per unit of normalized log energy
+        semitone = math.log(2) / 12
+        points = torch.tensor(RISE_POINTS, device=prosody.device)
+        target = torch.tensor(RISE_TARGET, device=prosody.device) * semitone * RISE_SCALE
+        starts = durations.cumsum(1) - durations
+        rise, spans = torch.zeros_like(prosody[..., 0]), [None] * len(tokens)
+        ratio = self.vocoder.voice_ratio(acoustic)
+        for row in range(len(tokens)):
+            stressed = torch.nonzero(self.vowel_tokens[tokens[row]] & (stress[row] == 1)).flatten()
+            voiced = torch.nonzero((prosody[row, :, 1] > 0) & frame_mask[row]).flatten()
+            if not rows[row] or not len(stressed) or len(voiced) < 3:
+                continue
+            energy = prosody[row, :, 2].float()
+            loud = torch.quantile(energy[frame_mask[row]], 0.95)
+            heard = voiced[(energy[voiced] > loud - RISE_GATE_DB / decibels) & (ratio[row, voiced] > RISE_VOICE_DB)]
+            first, last = int(starts[row, stressed[-1]]), int(heard[-1]) if len(heard) else int(voiced[-1])
+            if (last - first) * frame_seconds <= RISE_SHORTEST:
+                continue
+            pitch = prosody[row, :, 0].float()
+            smooth = F.avg_pool1d(pitch[None, None], 3, 1, 1, count_include_pad=False)[0, 0]
+            frame = torch.arange(len(pitch), device=pitch.device)
+            tau = ((frame - first) / (last - first)).clamp(0, 1)
+            right = torch.searchsorted(points, tau).clamp(1, len(points) - 1)
+            weight = (tau - points[right - 1]) / (points[right] - points[right - 1])
+            wanted = pitch[voiced].median() + target[right - 1] + weight * (target[right] - target[right - 1])
+            offset = (wanted - smooth).clamp_min(0)
+            lead = max(1, round(RISE_LEAD / frame_seconds))
+            fade = ((frame - (first - lead)) / lead).clamp(0, 1) * offset[first]
+            offset = torch.where(frame < first, fade, torch.where(frame > last, offset[last], offset))
+            rise[row], spans[row] = offset * frame_mask[row], (first, last)
+        return rise, spans
+
+    def _rise_heard(self, wave, f0, span, voiced):
+        """Whether the second half of a rise ``span`` (frames) sounds voiced in
+        ``wave`` (one row): the median, over its voiced frames, of the YIN
+        cumulative-mean-normalized difference at the pitch period (low for a
+        periodic sound, near 1 for a whisper), against VOICE_HEARD_APERIODICITY."""
+        c = self.config
+        frames = [i for i in range(span[0], span[1] + 1) if voiced[i]]
+        frames = frames[len(frames) // 2:]
+        values = []
+        for i in frames:
+            lag = max(2, round(c.sample_rate / float(f0[i])))
+            centre = i * c.hop + c.hop // 2
+            x = wave[max(0, centre - 512):centre + 512].double()
+            if len(x) <= lag + 2:
+                continue
+            d = torch.stack([((x[:-k] - x[k:]) ** 2).sum() for k in range(1, lag + 2)])
+            normalized = d * torch.arange(1, len(d) + 1, dtype=d.dtype) / d.cumsum(0).clamp_min(1e-12)
+            values.append(float(normalized[lag - 2:lag + 1].min()))
+        return not values or float(torch.tensor(values).median()) <= VOICE_HEARD_APERIODICITY
+
+    def _boost_lost_rise(self, wave, acoustic, f0, frame_lengths, noise, prosody, frame_mask, spans, speakers):
+        """``wave`` with the ending of each lost rise reinforced (see
+        VOICE_BOOST_SPEAKERS), and {row: scale used} for the rows changed."""
+        used = {}
+        ratio = None
+        for row, span in enumerate(spans):
+            if span is None or self.config.speakers[int(speakers[row])] not in VOICE_BOOST_SPEAKERS:
+                continue
+            voiced = (prosody[row, :, 1] > 0) & frame_mask[row]
+            n = int(frame_lengths[row]) * self.config.hop
+            w0 = wave[row, :n]
+            if self._rise_heard(w0, f0[row], span, voiced):
+                continue
+            if ratio is None:
+                ratio = self.vocoder.voice_ratio(acoustic)
+            a, b = span
+            ends = torch.nonzero(voiced[a:]).flatten()
+            b = a + int(ends[-1]) if len(ends) else b
+            frame = torch.arange(ratio.shape[1], device=ratio.device)
+            inside = (frame >= a) & (frame <= b) & voiced
+            boost = torch.where(inside, (VOICE_TARGET_DB - ratio[row]).clamp(0, VOICE_MAX_DB), torch.zeros_like(ratio[row]))
+            boost = F.avg_pool1d(boost[None, None], 5, 1, 2, count_include_pad=False)[0]
+
+            def speak(scale):
+                return self._vocode(acoustic[row:row + 1], f0[row:row + 1], frame_lengths[row:row + 1],
+                                    noise[row:row + 1], speakers[row:row + 1], voice_boost=scale * boost)[0, :n]
+
+            w1 = speak(1.0)
+            changed = torch.nonzero(w1 != w0).flatten()
+            if not len(changed):
+                continue
+            lo, hi = int(changed[0]), int(changed[-1]) + 1
+            rest = max(float(w0[:lo].abs().max()) if lo else 0.0, float(w0[hi:].abs().max()) if hi < n else 0.0)
+            if float(w0[lo:hi].abs().max()) > rest:
+                continue        # the loudest sample is in the ending itself: leave the sentence as it is
+            for scale in VOICE_BOOST_SCALES:
+                w = w1 if scale == 1.0 else speak(scale)
+                if float(w[lo:hi].abs().max()) <= rest:
+                    wave[row, lo:hi] = w[lo:hi]
+                    used[row] = scale
+                    break
+        return wave, used
+
     @torch.inference_mode()
     def synthesize(self, tokens, stress, lengths, speakers, speed=1.0, pitch_shift=0.0, seed=0, pitch_range=1.0, pitch_jitter=0.0,
-                   voiced_vowels=True):
-        """Free-running synthesis: predicted durations, pitch, voicing and energy."""
+                   voiced_vowels=True, question_rise=False):
+        """Free-running synthesis: predicted durations, pitch, voicing and energy.
+        ``question_rise`` (a bool, or one per row) adds the European Portuguese
+        yes/no question rise to the oscillator's pitch (``question_rise``
+        method); the decoder still sees the predicted contour."""
         if not math.isfinite(speed) or not 0.25 <= speed <= 4 or not math.isfinite(pitch_shift) or not 0 <= pitch_range <= 3:
             raise ValueError("speed must be between 0.25 and 4, pitch_shift finite and pitch_range between 0 and 3")
         hidden, mask = self.encode(tokens, stress, lengths, speakers)
@@ -377,7 +597,20 @@ class TinyVoca(nn.Module):
         noise = nn.utils.rnn.pad_sequence([torch.randn(int(n) * self.config.hop, generator=torch.Generator().manual_seed(seed + row))
                                            for row, n in enumerate(frame_lengths)], batch_first=True)
         pitch = prosody[..., 0] + pitch_shift
+        smooth = torch.tensor([self.config.speakers[int(sp)] in PITCH_SMOOTH_SPEAKERS for sp in speakers], device=pitch.device)
+        if bool(smooth.any()):
+            pitch = torch.where(smooth[:, None], smooth_voiced_pitch(pitch, (prosody[..., 1] > 0) & frame_mask), pitch)
+        rows = [bool(question_rise)] * len(lengths) if isinstance(question_rise, bool) else [bool(r) for r in question_rise]
+        rise, spans = (self.question_rise(prosody, acoustic, frame_mask, tokens, stress, durations, rows) if any(rows)
+                       else (torch.zeros_like(pitch), [None] * len(lengths)))
+        pitch = pitch + rise
         if pitch_jitter > 0:
             pitch = pitch + self.pitch_wobble(pitch.shape, pitch_jitter, seed, pitch.device)
-        wave = self.vocoder(acoustic, self.frequency(pitch), frame_lengths, noise=noise.to(hidden.device))
-        return wave, frame_lengths * self.config.hop, {"durations": durations, "prosody": prosody, "frame_mask": frame_mask}
+        f0 = self.frequency(pitch)
+        noise = noise.to(hidden.device)
+        wave = self._vocode(acoustic, f0, frame_lengths, noise, speakers)
+        boosted = {}
+        if any(span is not None for span in spans):
+            wave, boosted = self._boost_lost_rise(wave, acoustic, f0, frame_lengths, noise, prosody, frame_mask, spans, speakers)
+        return wave, frame_lengths * self.config.hop, {"durations": durations, "prosody": prosody, "frame_mask": frame_mask, "rise": rise,
+                                                         "rise_span": spans, "voice_boost": boosted}

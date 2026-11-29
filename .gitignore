@@ -15,3 +15,10 @@ web/public/assets/
 web/.wrangler/
 node_modules/
 js/tiny-voca.gguf
+# 2.0: as notas internas e as cópias de segurança não vão para o repositório
+docs/2.0-ficha-tecnica.md
+*.bak
+*.bak[0-9]
+*.bak-*
+# os vectores da subida (12 MB, feitos pelo onnx_fala.py): ficam fora; o conferir_subida.mjs passa sem eles
+docs/test/vectores_subida.json.gz
