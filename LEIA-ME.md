@@ -4,7 +4,7 @@ Um modelo pequeno de texto para voz em português europeu, feito sobre o
 [tiny-voca](https://github.com/n4ze3m/tiny-voca) de Muhammed Nazeem. Duas vozes
 inventadas, F07 (feminina) e M02 (masculina), 4,5 milhões de parâmetros com o
 gerador de onda incluído, mais uma cabeça de onda de 1,4 milhões em cada voz
-(7,4 milhões ao todo); 29,6 MB, 24 kHz. Em quatro núcleos de CPU (Apple M4
+(7,4 milhões ao todo); 29,6 MB, 24 kHz. Em quatro fios de CPU (Apple M4
 Pro), a voz feminina fala 82 vezes mais depressa do que o tempo real, e a
 masculina 77.
 
