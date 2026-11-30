@@ -46,5 +46,57 @@ class TestOuvido(unittest.TestCase):
             self.assertIn(palavra, fon(texto).split(), texto)
 
 
+    def test_molho_044(self):
+        # 0.4.4 (30 Nov 2026): o verbo molhar nas formas de tónica aberta (e o molhe) sempre abertos; 0.4.5: o «de molho»
+        # (pôr, deixar, ficar, estar de molho) é fechado, como no Priberam e no Wiktionary
+        casos = {"A chuva molha tudo.": "mˈɔʎɐ", "Não molhes os pés.": "mˈɔʎɨz", "Eles molham o pão.": "mˈɔʎɐ̃ʊ̃",
+                 "Molho o pão no café.": "mˈɔʎu", "Eu molho o pão.": "mˈɔʎu", "Não molho o pão.": "mˈɔʎu",
+                 "Pus o feijão de molho.": "mˈoʎu", "Deixa a roupa de molho em água fria.": "mˈoʎu",
+                 "O bacalhau fica de molho dois dias.": "mˈoʎu", "Estou de molho com gripe.": "mˈoʎu", "Ainda tens aquele bacalhau de molho?": "mˈoʎu",
+                 "O melhor é deixá-las de molho numa mistura.": "mˈoʎu", "Molhe um pano em vinagre.": "mˈɔʎɨ", "Tenho um frasco de molho.": "mˈoʎu", "Pus um fio de molho.": "mˈoʎu",
+                 "O molhe do porto.": "mˈɔʎɨ", "Um molho de chaves.": "mˈɔʎu", "Os molhos de lenha.": "mˈɔʎuʒ",
+                 "Gosto de molho picante.": "mˈoʎu", "Comprei um frasco de molho.": "mˈoʎu", "Um pouco de molho.": "mˈoʎu",
+                 "O cheiro de molho enche a casa.": "mˈoʎu", "Molho de tomate caseiro.": "mˈoʎu", "Prova o molho.": "mˈoʎu",
+                 "Os molhos de tomate.": "mˈoʎuʒ"}
+        for texto, palavra in casos.items():
+            self.assertIn(palavra, fon(texto).split(), texto)
+
+
+    def test_o_aberto_045(self):
+        # 0.4.5 (30 Nov 2026): o «o» tónico aberto das formas rizotónicas de -olher e de olhar e das palavras em -ola, -ole e
+        # -olhe (o Priberam e o Wiktionary); ficam fechados a 1.ª pessoa e o conjuntivo de -olher, o nome «olho» e a cebola
+        abertos = {"Ele escolhe sempre o melhor.": "ɨʃkˈɔʎɨ", "Eles escolhem.": "ɨʃkˈɔʎɐ̃j", "Ela recolhe a roupa.": "ʁɨkˈɔʎɨ",
+                   "O gato encolhe-se.": "ẽkˈɔʎɨ", "A casa acolhe todos.": "ɐkˈɔʎɨ", "Ele colhe as uvas.": "kˈɔʎɨ",
+                   "Para onde olhas?": "ˈɔʎɐʃ", "Olhe bem.": "ˈɔʎɨ", "Eu olho para o mar.": "ˈɔʎu", "Olho para ti.": "ˈɔʎu",
+                   "O pão está mole.": "mˈɔlɨ", "A mola partiu.": "mˈɔlɐ", "A cola secou.": "kˈɔlɐ", "Ele cola o cartaz.": "kˈɔlɐ",
+                   "Usa uma sola de borracha.": "sˈɔlɐ", "Bebeu um gole de água.": "ɡˈɔlɨ", "Ele engole tudo.": "ẽɡˈɔlɨ",
+                   "Eu sempre molho o pão no café.": "mˈɔʎu", "Molho-me na chuva.": "mˈɔʎu", "Um molho de salsa.": "mˈɔʎu"}
+        fechados = {"Eu escolho este.": "ɨʃkˈoʎu", "Foi uma boa escolha.": "ɨʃkˈoʎɐ", "Que ele escolha bem.": "ɨʃkˈoʎɐ",
+                    "Vou colher as uvas.": "kuʎˈeɾ", "Tenho um olho vermelho.": "ˈoʎu", "A cebola e as cebolas.": "sɨbˈolɐ",
+                    "O molho de amendoim é picante.": "mˈoʎu", "Ponho molho a ferver.": "mˈoʎu", "Há molho a mais.": "mˈoʎu",
+                    "O molho a ferver.": "mˈoʎu", "Nos molhos de tomate.": "mˈoʎuʒ", "Uma folha e uma rolha.": "fˈoʎɐ",
+                    "Perdeu o controle.": "kõtɾˈolɨ", "Está fora de controle.": "kõtɾˈolɨ", "Eu não tinha controle.": "kõtɾˈolɨ",
+                    "Sem controle nenhum.": "kõtɾˈolɨ", "Uma ampola de vidro.": "ɐ̃pˈolɐ", "Ele arrolhe a garrafa.": "ɐʁˈoʎɨ"}
+        # os plurais com metafonia que o Priberam dá abertos; os que ele dá com as duas leituras ficam fechados
+        for texto, palavra in {"Os poços secaram.": "pˈɔsuʃ", "Os caroços da azeitona.": "kɐɾˈɔsuʒ", "Os ossos e os jogos.": "ˈɔsuz",
+                               "Os povos e os fornos.": "pˈɔvuz", "Os famosos chegaram.": "fɐmˈɔzuʃ"}.items():
+            self.assertIn(palavra, fon(texto).split(), texto)
+        # os adjectivos em -oso: plural e feminino abertos, o singular fechado; os nomes esposa e raposa fechados
+        for texto, palavra in {"Uma sopa gostosa.": "ɡuʃtˈɔzɐ", "Umas crianças teimosas.": "tɐjmˈɔzɐʃ", "Uns dias chuvosos.": "ʃuvˈɔzuʃ"}.items():
+            self.assertIn(palavra, fon(texto).split(), texto)
+        for texto, palavra in {"Um dia chuvoso.": "ʃuvˈozu", "A esposa dele.": "ɨʃpˈozɐ", "A raposa fugiu.": "ʁɐpˈozɐ", "Os esposos.": "ɨʃpˈozuʃ"}.items():
+            self.assertIn(palavra, fon(texto).split(), texto)
+        for texto, palavra in {"Os almoços de domingo.": "ɐlmˈosuʒ", "Todos os dias.": "tˈoduz", "Os acordos.": "ɐkˈoɾduʃ"}.items():
+            self.assertIn(palavra, fon(texto).split(), texto)
+        # a tónica é outra quando há acento gráfico antes do -ol-: nada se abre (sêmola, pérola)
+        self.assertIn("sˈemulɐ", fon("Um pudim de sêmola.").split())
+        self.assertIn("pˈɛɾulɐ", fon("Uma pérola.").split())
+        abertos.update({"Que ele controle tudo.": "kõtɾˈɔlɨ", "Não se controle.": "kõtɾˈɔlɨ", "Espero que controle a febre.": "kõtɾˈɔlɨ",
+                        "É preciso que o controle bem.": "kõtɾˈɔlɨ", "Eles controlam o jogo.": "kõtɾˈɔlɐ̃ʊ̃"})
+        for casos in (abertos, fechados):
+            for texto, palavra in casos.items():
+                self.assertIn(palavra, fon(texto).split(), texto)
+
+
 if __name__ == "__main__":
     unittest.main()

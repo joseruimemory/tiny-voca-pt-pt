@@ -44,8 +44,9 @@ def load_model(path, device="cpu", check_frontend=True):
         raise ValueError("checkpoint was trained with a different phoneme inventory/front end")
     model = TinyVoca(Config.from_dict(state["config"]))
     model.load_state_dict(state["model"], strict=True)
-    if state.get("wave_head"):
-        model.attach_wave_head(state["wave_head"])
+    # 2.0 checkpoints carry one head ("wave_head"); 2.1 one per voice ("wave_heads")
+    for entry in state.get("wave_heads") or ([state["wave_head"]] if state.get("wave_head") else []):
+        model.attach_wave_head(entry)
     return model.to(device).eval()
 
 

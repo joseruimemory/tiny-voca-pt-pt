@@ -4,7 +4,7 @@ dê exactamente o mesmo, fonema a fonema.
 
     TINY_VOCA_FRONTEND=pt PYTHONPATH=src:pronuncia-pt-0.4 python docs/test/vectores.py [--todas] > docs/test/vectores.json
 
-Desde 29 Nov 2026 os vectores são os do pronuncia-pt 0.4.3 (a pronúncia da 2.0); a 0.2.0 da 1.1 fica em pronuncia-pt/.
+Desde 30 Nov 2026 os vectores são os do pronuncia-pt 0.4.5 (a pronúncia da 2.1; a 0.4.3 era a da 2.0); a 0.2.0 da 1.1 fica em pronuncia-pt/.
 """
 import json, random, sys
 from pathlib import Path
@@ -32,6 +32,20 @@ DIFICEIS = [
     "Uma colher de sopa e duas colheres de açúcar.", "Vou colher as uvas; estão a colher os figos.", "Melhor sem colher do que sem sopa.",
     "Eu gosto de ti, mas não gosto disso.", "Tenho muito gosto em conhecê-lo; o gosto é amargo.", "É a que eu mais gosto.",
     "O almoço está pronto; eu almoço cedo.", "Chegámos a acordo. Eu acordo cedo; quando acordo, tomo café.", "Acordo cedo todos os dias.",
+    # 0.4.4 (30 Nov 2026): o verbo molhar aberto, e o «de molho» só depois de pôr, deixar, ficar ou estar
+    "A chuva molha tudo; não molhes os pés, eles molham o pão.", "Molho o pão no café.", "Gosto de molho picante.",
+    "Comprei um frasco de molho.", "Deixa a roupa de molho em água fria.", "Estou de molho com gripe.", "O molhe do porto.", "Ainda tens aquele bacalhau de molho?", "Tenho um frasco de molho.",
+    "Pus um fio de molho.", "Para remover manchas, o melhor será deixá-las de molho numa mistura de água.",
+    # 0.4.5 (30 Nov 2026): o «o» tónico aberto de -olher, olhar, -ola, -ole e -olhe; o verbo molhar depois do sujeito
+    "Ele escolhe, tu escolhes, eles escolhem; eu escolho, que ele escolha.", "Ela recolhe e acolhe; o gato encolhe-se; ele colhe.",
+    "Para onde olhas? Eles olham. Olhe bem. Eu olho para o mar. Tenho um olho vermelho; ter olho para os detalhes.",
+    "O pão está mole; a mola e a cola; ele cola o cartaz; uma sola, um gole, o fole; ele engole tudo.",
+    "A cebola, o controle, um casal de rolas, a pedra que rola.", "Eu sempre molho o pão; molho-me na chuva; ponho molho a ferver; há molho a mais.",
+    "O molho de amendoim; um molho de salsa; nos molhos de tomate.",
+    "Perdeu o controle; está fora de controle; eu não tinha controle; que ele controle tudo; não se controle; que o controle bem.",
+    "Um pudim de sêmola, uma pérola, uma ampola; que ele arrolhe a garrafa; a álgebra de Boole.",
+    "Pus o feijão de molho; deixa a roupa de molho; estou de molho. Os poços, os caroços, os ossos, os jogos e os almoços.",
+    "Uma sopa gostosa, umas crianças teimosas, uns dias chuvosos e um dia chuvoso; a esposa, a raposa e a Ana Barbosa.",
     # nomes e terras, e o «-el» final aberto
     "O Manuel e a Isabel foram a Beja, Barcelos e Penafiel.", "O Pedro Lopes e o Jorge Esteves moram em Torres Vedras.",
     "Um pastel, um papel e um quartel; ele e aquele.", "A Conceição foi a Viseu buscar as sementes.",

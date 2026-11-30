@@ -31,7 +31,7 @@ def fon(w):
 
 class TestAO90(unittest.TestCase):
     def test_versao(self):
-        self.assertEqual(p.VERSAO, "0.4.3")
+        self.assertEqual(p.VERSAO, "0.4.5")
 
     def test_pares_iguais(self):
         for ao, pre in PARES:

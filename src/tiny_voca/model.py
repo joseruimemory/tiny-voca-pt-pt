@@ -353,8 +353,9 @@ class TinyVoca(nn.Module):
         self.prosody_projection = nn.Linear(3, c.channels)
         self.acoustic_stack = Stack(c, c.acoustic_layers)
         self.vocoder = SourceFilter(c)
-        # Optional neural wave head after the vocoder, for some voices only (attach_wave_head; not part of training).
-        self.wave_head, self.wave_head_speakers = None, ()
+        # Optional neural wave heads after the vocoder, one per voice at most (attach_wave_head; not part of training).
+        # 2.0 had one, for M02; 2.1 has one for each voice.
+        self.wave_heads, self.wave_head_voices, self.wave_head_speakers = nn.ModuleList(), [], ()
         phones = torch.zeros(c.vocab_size, dtype=torch.bool)
         phones[sorted(PHONE_IDS)] = True
         self.register_buffer("phone_tokens", phones, persistent=False)
@@ -362,22 +363,31 @@ class TinyVoca(nn.Module):
         vowels[[SYMBOL_TO_ID[v] for v in VOWELS]] = True
         self.register_buffer("vowel_tokens", vowels, persistent=False)
 
+    @property
+    def wave_head(self):
+        """The first wave head (the only one in 2.0), or None."""
+        return self.wave_heads[0] if len(self.wave_heads) else None
+
     def attach_wave_head(self, entry):
-        """Put a trained WaveHead after the vocoder for ``entry["speakers"]``; the other voices are unchanged."""
+        """Put a trained WaveHead after the vocoder for ``entry["speakers"]``; the other voices are unchanged. Can be
+        called once per head; a voice cannot have two."""
+        speakers = tuple(entry["speakers"])
+        if set(speakers) & set(self.wave_head_speakers):
+            raise ValueError(f"a voice would have two wave heads: {sorted(set(speakers) & set(self.wave_head_speakers))}")
         head = WaveHead(**entry["shape"])
         head.load_state_dict(entry["weights"], strict=True)
-        self.wave_head = head.to(self.phone_tokens.device).eval()
-        self.wave_head_speakers = tuple(entry["speakers"])
+        self.wave_heads.append(head.to(self.phone_tokens.device).eval())
+        self.wave_head_voices.append(speakers)
+        self.wave_head_speakers = self.wave_head_speakers + speakers
 
     def _vocode(self, acoustic, f0, lengths, noise, speakers, voice_boost=None):
-        """The vocoder, then the wave head on the rows whose voice has one."""
+        """The vocoder, then on each row the wave head of its voice, if it has one."""
         wave = self.vocoder(acoustic, f0, lengths, noise=noise, voice_boost=voice_boost)
-        if self.wave_head is None:
-            return wave
-        rows = torch.tensor([self.config.speakers[int(s)] in self.wave_head_speakers for s in speakers], device=wave.device)
-        if not bool(rows.any()):
-            return wave
-        return torch.where(rows[:, None], self.wave_head(wave, acoustic, lengths), wave)
+        for head, voices in zip(self.wave_heads, self.wave_head_voices):
+            rows = torch.tensor([self.config.speakers[int(s)] in voices for s in speakers], device=wave.device)
+            if bool(rows.any()):
+                wave = torch.where(rows[:, None], head(wave, acoustic, lengths), wave)
+        return wave
 
     def encode(self, tokens, stress, lengths, speakers):
         if tokens.ndim != 2 or stress.shape != tokens.shape or lengths.shape != (tokens.shape[0],) or speakers.shape != lengths.shape:

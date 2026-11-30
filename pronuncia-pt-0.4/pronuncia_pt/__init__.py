@@ -21,7 +21,7 @@ import unicodedata
 
 from .numeros import por_extenso
 
-VERSAO = "0.4.3"
+VERSAO = "0.4.5"
 
 CONSOANTES = ("p", "b", "t", "d", "k", "ɡ", "f", "v", "s", "z", "ʃ", "ʒ",
               "m", "n", "ɲ", "l", "ʎ", "ɾ", "ʁ", "j", "w")
@@ -403,8 +403,17 @@ _SECA_VERBO_DEPOIS = set("ao à aos às depressa rapidamente devagar logo num nu
 _SECA_NOME_ANTES = set("a uma grande esta essa aquela da na pela numa outra nova".split())
 _COZINHA = set("""tomate manteiga soja caril carne vinho natas mostarda cebola alho escabeche peixe cogumelos pimenta
 iogurte queijo limão laranja mel vinagre azeite""".split())
-_MOLHO_COZINHA_ANTES = set("cheiro sabor tacho prato pouco muito colher molheira tigela".split())
-_POR_DE_MOLHO = set("pôr pôs pus ponho põe pomos põem punha deixar deixa deixei deixou ficar fica ficou está estão estar".split())
+# 0.4.5 (30 Nov 2026): o «molho de X» é o de comer quando X entra num molho (o que se cozinha), e o feixe quando X é coisa
+# que se ata em molho (chaves, lenha, ervas como a salsa e os coentros, flores, papéis): por isso só esta lista fecha, e o
+# resto (o desconhecido também) fica no feixe, como até aqui
+_COZINHA |= set("""amendoim amendoins gengibre pimento pimentos marisco camarão camarões ostra ostras cerveja leite coco caju
+chocolate caramelo framboesa framboesas frutos morango morangos maracujá manga ananás ameixa ameixas cereja cerejas tamarindo
+malagueta malaguetas anchova anchovas alcaparra alcaparras nata gema gemas ovo ovos açafrão cogumelo frango porco vitela
+assado churrasco estufado carril curry pesto rábano wasabi""".split())
+# 0.4.4: o verbo molhar nas formas de tónica aberta, e o molhe do porto: sempre «ó» (antes saíam fechados, «a chuva môlha»)
+_MOLHAR = set("molha molhas molham molhe molhes molhem".split())
+_MOLHO_VERBO_ANTES = set("eu me te se não".split())    # 0.4.5: sem o «nos», que é sobretudo em + os («nos molhos»)
+_MOLHO_VERBO_DEPOIS = set("o a os as sempre nunca bem".split())    # no começo da frase: «Molho o pão no café.»
 # 0.4.3: «colher», aberta o nome («uma colher de sopa») e fechada o
 # verbo («vou colher as uvas», «estão a colher»); «gosto», «almoço» e «acordo», fechados os nomes («o gosto», «ao
 # almoço», «de acordo») e abertos o verbo na 1.ª pessoa («eu gosto», «não almoço», «acordo cedo»). Na dúvida: o nome da
@@ -422,6 +431,78 @@ _VERBO_1P_ANTES = set("eu não já sempre nunca também só hoje quando ainda ma
 _GOSTO_NOME_ANTES = _DETERMINANTE | _TER | set("""com sem bom mau muito pouco tanto grande tal mesmo dá dava deu dão
 davam dar""".split())     # sem «mais»: «a que eu mais gosto» é o verbo
 _ACORDO_VERBO_DEPOIS = set("cedo tarde às sempre todos todas muitas me".split())
+
+# 0.4.5 (30 Nov 2026): o «o» tónico aberto que se lia fechado (apanhado pelo verificador da 2.1, confirmado no Priberam e no
+# Wiktionary): as formas rizotónicas de -olher no presente (escolhes, escolhe, escolhem; a 1.ª pessoa e o conjuntivo,
+# escolho e escolha, ficam fechados), as de olhar e molhar (olhas, olham, olhe; «eu olho»), e as palavras em -ola e -ole
+# (mola, cola, sola, camisola; mole, gole, fole, engole), fora as que o Priberam dá fechadas: cebola, e quando são nomes o
+# «controle» (|ô|; em Portugal o nome é «controlo», e «controle» só é nome no Brasil: depois de um determinante, de uma
+# preposição ou de um verbo, «o controle», «sem controle», «tinha controle»; depois de um sujeito, de um pronome ou de «que»
+# é o verbo, aberto: «que ele controle», «não se controle») e a rola, a ave (|ô|: «as rolas», «de rolas»; «a pedra rola»)
+# 0.4.5 (30 Nov 2026): os plurais com metafonia (o «ô» do singular que abre no plural) que o Priberam dá só abertos
+# («Plural: poços |pó|»), procurados nas palavras do corpus: 71 formas. Ficam como estão os que ele dá com as duas
+# leituras (almoços, bolsos, contornos, esgotos, portos, tolos, topos) e os molhos, que são do contexto.
+_PLURAL_ABERTO = set("""aeroportos ambiciosos ansiosos apetitosos argilosos carinhosos caroços cautelosos chuvosos compostos corvos
+cremosos criminosos criteriosos cuidadosos curiosos deliciosos desportos destroços dispostos dolorosos espaçosos
+estrondosos expostos famosos fornos fossos furiosos generosos grossos gulosos impostos interpostos jogos
+leprosos luminosos maliciosos maravilhosos medulosos misteriosos nebulosos numerosos opostos orgulhosos ossos
+paradoxos perigosos piedosos poderosos poros postos povos poços preciosos pressupostos propostos reforços
+religiosos respeitosos rigorosos saudosos silenciosos sobrepostos supostos talentosos terrosos troços valiosos
+vigorosos virtuosos volumosos""".split())
+# 0.4.5 (30 Nov 2026): os adjectivos em -oso, regra da gramática sem excepções: o singular fecha (famoso), o plural e o
+# feminino abrem (famosos, famosa, famosas). Fora os nomes que não são adjectivos e que o Priberam dá fechados (esposa,
+# esposos, raposa, raposos) e dois apelidos (Barbosa, Feitosa); e só com duas letras ou mais antes do -os-, para não
+# apanhar «rosa» nem «posa»
+_OSO_NOMES = set("esposa esposas esposos raposa raposas raposos barbosa feitosa".split())
+_OLA_FECHADA = set("cebola cebolas ampola ampolas autocontrole autocontroles boole pole nicholas".split())   # |ô| no Priberam; e
+# três nomes ingleses, em que o «o» fechado fica mais perto do original
+_CONTROLE = ("controle", "controles")
+_VERBO_SUJEITO = set("eu tu ele ela você nós vós eles elas vocês me te se nos vos lhe lhes que não".split())
+_CLITICO_O = set("o a os as lo la los las".split())
+_ANTES_CLITICO = set("que não se quem já nunca também ainda".split())
+_NOME_ANTES = _DETERMINANTE | _TER | set("de com sem em mais menos muito pouco bom mau tanto meio".split())
+_OBJECTO = set("o os a as um uma uns umas".split())                      # «molho o pão», «olho a rua»
+_A_NAO_OBJECTO = set("mais menos gosto partir seguir".split())             # «molho a mais», «molho a gosto»
+_CLITICO = ("me", "te", "se", "nos", "vos", "lhe", "lhes")                  # «molho-me», depois do hífen
+
+
+def _verbo_o(orto, n, depois_verbo=()):
+    """Se «molho» ou «olho» na posição n é o verbo (molhar, olhar): depois de um sujeito ou de um advérbio («eu sempre molho»),
+    antes de um complemento («molho o pão», «olho para o mar») ou de um pronome enclítico; nunca depois de um determinante
+    ou de uma preposição («o molho», «de molho», «no olho»)."""
+    antes = orto[n - 1] if n > 0 else ""
+    antes2 = orto[n - 2] if n > 1 else ""
+    depois = orto[n + 1] if n + 1 < len(orto) else ""
+    depois2 = orto[n + 2] if n + 2 < len(orto) else ""
+    if antes in _NOME_ANTES:
+        return False
+    if antes in _MOLHO_VERBO_ANTES or antes2 == "eu" or depois in depois_verbo:
+        return True
+    if depois in _OBJECTO:
+        return not (depois == "a" and (depois2 in _A_NAO_OBJECTO or depois2.endswith("r")))
+    return False
+
+
+def _o_aberto(orto, n):
+    """0.4.5: o «o» tónico da palavra n é aberto por estas regras (e não pelo contexto dos homógrafos)."""
+    w = orto[n]
+    # um acento gráfico quer dizer que a tónica é outra (sêmola, pérola, tômbola): o «o» de -ola não é tónico
+    if re.search(r"[áéíóúâêô]", w):
+        return False
+    if w in _PLURAL_ABERTO or (re.search(r"[a-zà-ü]{2}os(a|as|os)$", w) and w not in _OSO_NOMES):
+        return True
+    if w in _OLA_FECHADA or (w in ("rola", "rolas") and n > 0 and orto[n - 1] in _NOME_ANTES):
+        return False
+    if w in _CONTROLE:
+        antes = orto[n - 1] if n > 0 else ""
+        antes2 = orto[n - 2] if n > 1 else ""
+        return antes in _VERBO_SUJEITO or (antes in _CLITICO_O and antes2 in _ANTES_CLITICO)
+    # -olhe: só nos verbos com fonte (olhar, molhar e os de -olher: colher, escolher, recolher, acolher, encolher, tolher);
+    # os de -olhar tirados de nomes de «o» fechado (arrolhar, aferrolhar, desfolhar, despiolhar) ficam como estavam
+    if (re.search(r"ol(a|as|am|e|es|em)$", w) or re.search(r"(?:^|[ctm]|entre|sobre)olh(e|es|em)$", w)
+            or w in ("olhas", "olham")):
+        return True
+    return w == "olho" and _verbo_o(orto, n, ("para",))
 
 
 _LESTE_ANTES = set("""a de do ao no para pelo o lado vento ventos costa zona margem fronteira banda parte extremo europa
@@ -473,13 +554,18 @@ def _homografo(orto, n):
         if antes in _VERBO_1P_ANTES or (w == "acordo" and depois in _ACORDO_VERBO_DEPOIS):
             return "aberta"
         return "fechada"
+    if w in _MOLHAR:
+        return "aberta"
     if w in ("molho", "molhos"):
-        # o verbo molhar, e o «de molho» («pus o bacalhau de molho»), salvo o «cheiro de molho» e afins
-        if antes in ("eu", "me", "te", "se", "nos") or (antes == "de" and antes2 not in _MOLHO_COZINHA_ANTES):
+        # o verbo molhar («eu molho», «Molho o pão», 0.4.5: «eu sempre molho o pão»); o «de molho» (pôr, deixar, ficar, estar ou
+        # ter de molho) é o molho de comer, fechado, como no Priberam e no Wiktionary (0.4.5, a pedido do Rui, 30 Nov 2026)
+        if w == "molho" and (_verbo_o(orto, n, _CLITICO) or (n == 0 and depois in _MOLHO_VERBO_DEPOIS)):
             return "aberta"
         if depois == "de" and depois2 not in _COZINHA:
             return "aberta"
         return "fechada"
+    if _o_aberto(orto, n):
+        return "aberta"
     return None
 
 
@@ -491,8 +577,9 @@ def _ortografia(texto):
 
 def ajuda(texto):
     """O texto como se dá a ler a outro sintetizador (o professor dos dados): os números por extenso e uma grafia de
-    ajuda nos homógrafos («lêste» do verbo ler, «sêde»/«séde», «sêca»/«séca», «mólho» do feixe), decididos pelas mesmas
-    regras que os fonemas. O «molho» da cozinha fica sem acento: no Qwen, «môlho» abria a vogal."""
+    ajuda nos homógrafos («lêste» do verbo ler, «sêde»/«séde», «sêca»/«séca», «mólho» do feixe, «moulho» da cozinha),
+    decididos pelas mesmas regras que os fonemas. O «molho» da cozinha escreve-se «moulho» (0.4.4, 30 Nov 2026): o Qwen diz
+    «mólho» com «molho» e com «môlho» (1 e 5 leituras fechadas em 36), e o «ou» de Lisboa fecha-o (32 em 36, sem ditongo)."""
     texto = _normalizar(texto)
     orto = _ortografia(texto)
     marcas = {}
@@ -506,6 +593,8 @@ def ajuda(texto):
             marcas[n] = "séca" if h == "aberta" else "sêca"
         elif h == "aberta" and w.startswith("molho"):
             marcas[n] = "mólho" + w[5:]
+        elif h == "fechada" and w.startswith("molho"):
+            marcas[n] = "moulho" + w[5:]
     contador = iter(range(10**9))
     def troca(m):
         n = next(contador); nova = marcas.get(n)

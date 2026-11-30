@@ -3,9 +3,10 @@
 Um modelo pequeno de texto para voz em português europeu, feito sobre o
 [tiny-voca](https://github.com/n4ze3m/tiny-voca) de Muhammed Nazeem. Duas vozes
 inventadas, F07 (feminina) e M02 (masculina), 4,5 milhões de parâmetros com o
-gerador de onda incluído, mais uma cabeça de onda de 1,4 milhões na voz
-masculina; 24 MB, 24 kHz. Em quatro núcleos de CPU (Apple M4 Pro), a voz
-feminina fala 107 vezes mais depressa do que o tempo real, e a masculina 76.
+gerador de onda incluído, mais uma cabeça de onda de 1,4 milhões em cada voz
+(7,4 milhões ao todo); 29,6 MB, 24 kHz. Em quatro núcleos de CPU (Apple M4
+Pro), a voz feminina fala 82 vezes mais depressa do que o tempo real, e a
+masculina 77.
 
 [Experimentar no navegador](https://joseruimemory.github.io/tiny-voca-pt-pt/) · [Pesos e amostras no Hugging Face](https://huggingface.co/joserui/tiny-voca-pt-pt) · [README in English](README.md)
 
@@ -15,12 +16,34 @@ feminina fala 107 vezes mais depressa do que o tempo real, e a masculina 76.
 |---|---|---|---|
 | 1.0 | treino de raiz, 104 000 passos | F3, M1 | pronuncia-pt 0.1 |
 | 1.1 | a 1.0 afinada 16 000 passos com as vogais abertas e fechadas medidas | F3, M1 | pronuncia-pt 0.2.0 (`pronuncia-pt/`) |
-| **2.0** | um modelo novo, de raiz, com um corpus novo, 120 000 passos, afinado mais 5 000; uma cabeça de onda na voz masculina | **F07, M02** | **pronuncia-pt 0.4.3** (`pronuncia-pt-0.4/`) |
+| 2.0 | um modelo novo, de raiz, com um corpus novo, 120 000 passos, afinado mais 5 000; uma cabeça de onda na voz masculina | F07, M02 | pronuncia-pt 0.4.3 (a release v2.0) |
+| **2.1** | a 2.0 afinada 1 000 passos para o «molho»; uma cabeça de onda também na voz feminina | **F07, M02** | **pronuncia-pt 0.4.5** (`pronuncia-pt-0.4/`) |
 
 Uma afinação sobe o número de baixo; um modelo novo sobe o de cima. Cada modelo
 confere que é usado com a pronúncia com que foi feito.
 
-## O que traz a 2.0
+## O que traz a 2.1
+
+- **A pronúncia corrigida.** O «molho» de comer diz-se «môlho»: o professor
+  lia-o aberto, e uma afinação de 1 000 passos com 569 clipes ditos com a
+  grafia de ajuda «moulho» fecha-o em 30 de 32 leituras de frases que não
+  serviram para treinar (na 2.0, 0 de 32). O pronuncia-pt 0.4.5 fecha também o
+  «pôr de molho», abre o plural e o feminino dos adjectivos em -oso
+  («famosos», «famosa») e mais 27 plurais que o Priberam dá abertos («poços»,
+  «ossos», «jogos»…), e o «o» aberto do presente dos verbos em -olher e de
+  olhar, e das palavras em -ola e -ole («escolhe», «olhas», «mola», «mole»).
+  Mudam 657 das 38 490 frases do treino, contra a 2.0.
+- **Uma voz feminina mais limpa:** uma cabeça de onda também nela, a mesma
+  rede e a mesma receita da voz masculina; o ouvinte nativo confirmou de ouvido
+  que o zumbido metálico desapareceu. Continua a subir em todas as 32 perguntas
+  de sim ou não da prova.
+- **As duas vozes na demonstração do navegador,** cada uma com a sua cabeça,
+  com o ONNX Runtime Web 1.31.1.
+
+As medidas estão nas [notas de lançamento](docs/2.1/notas-de-lancamento.md) e
+no [cartão do modelo](https://huggingface.co/joserui/tiny-voca-pt-pt).
+
+## O que trouxe a 2.0
 
 - **Um corpus novo:** 38 490 frases escritas em Portugal (notícias, Common
   Voice, os blogues do autor, o Ciberdúvidas, livros e romances, livretos de
@@ -59,28 +82,31 @@ confere que é usado com a pronúncia com que foi feito.
 git clone https://github.com/joseruimemory/tiny-voca-pt-pt.git
 cd tiny-voca-pt-pt
 pip install -e . -e ./pronuncia-pt-0.4
-hf download joserui/tiny-voca-pt-pt tiny-voca-pt-pt-2.0.pt --local-dir weights
+hf download joserui/tiny-voca-pt-pt tiny-voca-pt-pt-2.1.pt --local-dir weights
 export TINY_VOCA_FRONTEND=pt          # antes de o Python arrancar: o inventário fica fixo no import
-python -m tiny_voca.infer --checkpoint weights/tiny-voca-pt-pt-2.0.pt \
+python -m tiny_voca.infer --checkpoint weights/tiny-voca-pt-pt-2.1.pt \
   --voice F07 --text "Bom dia. Já regaste as couves?" --output bom-dia.wav
 ```
 
 Vozes: `F07`, `M02`. Opções como no tiny-voca: `--speed`, `--pitch-shift`,
 `--pitch-range`, `--text-file`, e `--no-question-rise`.
 
-Para a 1.1, instala-se o `./pronuncia-pt` e usa-se o modelo dela
+Para a 2.0, tira-se a tag `v2.0` e usa-se o `tiny-voca-pt-pt-2.0.pt`: cada
+modelo confere a pronúncia com que foi feito, e o código da 2.1 recusa o da
+2.0. Para a 1.1, instala-se o `./pronuncia-pt` e usa-se o modelo dela
 (`tiny-voca-pt-pt.pt`, tal como saiu na revisão
 `9d547821151d1f009eada6f49b5be73af77ae245` do Hugging Face), com as vozes `F3` e
 `M1`.
 
-## Os dados e o treino (2.0)
+## Os dados e o treino
 
 | | |
 |---|---|
 | Frases | 38 490 de Portugal, 406 091 palavras |
 | Fala | 76 980 clipes, 74,39 h, gerados em três Macs com o Qwen3-TTS Base; ficaram 65 986 (65,04 h) depois do alinhamento e dos filtros |
 | Correcções nos dados | grafias de ajuda para o professor, a subida das perguntas posta por PSOLA, as pausas nas vírgulas, filtros para o «vezinhos» e para o [ʃ] antes de vogal |
-| Treino | 120 000 passos de raiz, adversarial a partir do 8 000, 60,5 h num Mac mini M4 Pro (64 GB), PyTorch MPS; depois 5 000 passos de afinação (adversarial 1,2, STFT 3), e a cabeça de onda da voz masculina, 5 000 passos com o resto congelado |
+| Treino (2.0) | 120 000 passos de raiz, adversarial a partir do 8 000, 60,5 h num Mac mini M4 Pro (64 GB), PyTorch MPS; depois 5 000 passos de afinação (adversarial 1,2, STFT 3), e a cabeça de onda da voz masculina, 5 000 passos com o resto congelado |
+| 2.1 | 569 clipes de 133 frases para o «molho», ditos pelo mesmo professor com a grafia de ajuda «moulho» (fora do conjunto publicado); 1 000 passos de afinação em que só aprendem as incrustações (dos fonemas, do acento e da voz), o codificador e o preditor das durações; a cabeça de onda da voz feminina, 4 000 passos com o resto congelado |
 
 O conjunto de dados publicado tem a parte cujo texto se pode redistribuir (o
 Common Voice, os livretos de domínio público, as frases escritas para o
@@ -102,20 +128,29 @@ Taxa de erro de palavras, medida aqui com o código do
 | 1.1, M1 | 2,63 | 2,66 | 1,88 |
 | 2.0, F07 | 2,75 | 3,39 | 1,57 |
 | 2.0, M02 | 2,40 | 3,19 | 1,72 |
+| **2.1, F07** | **2,65** | 3,39 | 1,62 |
+| **2.1, M02** | **2,20** | 2,93 | 1,67 |
 
-Na medida do próprio leaderboard, a voz feminina da 2.0 fica atrás da F3 da
-1.1: os conjuntos portugueses dele são quase todos de texto do Brasil, e o
+As linhas da 2.1 foram medidas de ponta a ponta numa verificação independente.
+Na medida do próprio leaderboard, a voz feminina da 2.0 e da 2.1 fica atrás da
+F3 da 1.1: os conjuntos portugueses dele são quase todos de texto do Brasil, e o
 reconhecedor ouve sobretudo português do Brasil. Em frases de Portugal, com o
 reconhecedor da Apple (um só modelo de português), a 2.0 fica ligeiramente à
 frente da 1.1, por duas ou três palavras em cerca de 1915.
 
 ## Limites
 
-- O «molho» de tomate sai «mólho»: o professor diz os dois abertos, e as duas
-  tentativas de o fechar pioravam outras coisas.
+- O nome «controle» (do Brasil; em Portugal é «controlo») e a «rola» (a ave)
+  saem abertos, apesar do fonema fechado: o modelo aprendeu-os assim com o
+  professor. «acordos» também sai aberto, apesar do fonema fechado. O
+  conjuntivo de coser («que ele descosa», «recosa») apanha por engano a vogal
+  aberta dos adjectivos em -oso.
+- Os plurais que o Priberam dá abertos mas que não estão na lista ficam
+  fechados («socorros», «tremoços», «miolos», «despojos»).
 - «A seca» diz-se «sêca», a norma de Lisboa.
-- Pela medida (2 meios-tons ou mais), a voz masculina não sobe em 7 de 32
-  perguntas de sim ou não da prova; o ouvinte nativo achou as sete bem.
+- Pela medida (2 meios-tons ou mais), a voz masculina não sobe em 6 de 32
+  perguntas de sim ou não da prova; o ouvinte nativo ouviu as sete da 2.0 e
+  achou-as bem.
 - A fala com que aprendeu é sintética: tem o sotaque do professor e alguns dos
   erros dele. A pronúncia vem de regras: palavras raras, nomes estrangeiros e
   abreviaturas podem sair mal.
@@ -125,10 +160,10 @@ Por favor, não usem as vozes para se fazerem passar por uma pessoa real.
 ## No navegador
 
 [`docs/`](docs/) é a página da demonstração, servida pelo GitHub Pages: o modelo
-em ONNX (exportado com `--external-noise --rise-inputs`, com a cabeça de onda
-da voz masculina lá dentro, 35,6 MB, corrido pelo ONNX Runtime Web), o pronuncia-pt em JavaScript (`docs/pronuncia.js`) e a subida e
+em ONNX (exportado com `--external-noise --rise-inputs`, com as duas cabeças de onda lá dentro, num banco de onde a voz tira a sua,
+41,3 MB, corrido pelo ONNX Runtime Web 1.31.1), o pronuncia-pt em JavaScript (`docs/pronuncia.js`) e a subida e
 o reforço em JavaScript (`docs/subida.js`). O JavaScript dá exactamente os
-fonemas do pacote Python (`node docs/test/conferir.mjs`: 13 657 textos) e
+fonemas do pacote Python (`node docs/test/conferir.mjs`: 13 679 textos) e
 exactamente a subida e o reforço do modelo em PyTorch
 (`docs/test/conferir_subida.mjs`).
 

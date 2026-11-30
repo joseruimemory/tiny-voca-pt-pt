@@ -3,9 +3,9 @@
 A small European Portuguese text-to-speech model, built on
 [tiny-voca](https://github.com/n4ze3m/tiny-voca) by Muhammed Nazeem. Two
 invented voices, F07 (female) and M02 (male), 4.5M parameters including the
-waveform generator, plus a 1.4M-parameter wave head for the male voice; 24 MB,
-24 kHz. On four CPU threads (Apple M4 Pro) the female voice runs 107 times
-faster than real time and the male voice 76 times.
+waveform generator, plus a 1.4M-parameter wave head for each voice (7.4M in
+all); 29.6 MB, 24 kHz. On four CPU threads (Apple M4 Pro) the female voice
+runs 82 times faster than real time and the male voice 77 times.
 
 [Try it in your browser](https://joseruimemory.github.io/tiny-voca-pt-pt/) · [Weights and samples on Hugging Face](https://huggingface.co/joserui/tiny-voca-pt-pt) · [Leia-me em português](LEIA-ME.md)
 
@@ -15,12 +15,34 @@ faster than real time and the male voice 76 times.
 |---|---|---|---|
 | 1.0 | trained from scratch, 104,000 steps | F3, M1 | pronuncia-pt 0.1 |
 | 1.1 | 1.0 fine-tuned 16,000 steps with measured open and closed vowels | F3, M1 | pronuncia-pt 0.2.0 (`pronuncia-pt/`) |
-| **2.0** | a new model, trained from scratch on a new corpus, 120,000 steps, tuned 5,000 more; a wave head for the male voice | **F07, M02** | **pronuncia-pt 0.4.3** (`pronuncia-pt-0.4/`) |
+| 2.0 | a new model, trained from scratch on a new corpus, 120,000 steps, tuned 5,000 more; a wave head for the male voice | F07, M02 | pronuncia-pt 0.4.3 (the v2.0 release) |
+| **2.1** | 2.0 fine-tuned 1,000 steps for «molho»; a wave head for the female voice too | **F07, M02** | **pronuncia-pt 0.4.5** (`pronuncia-pt-0.4/`) |
 
 A fine-tune raises the minor number; a new model raises the major one. Each
 checkpoint checks that it is used with the pronunciation it was made for.
 
-## What is new in 2.0
+## What is new in 2.1
+
+- **Corrected pronunciation.** «molho» (sauce) is said «môlho»: the teacher
+  read it open, and a 1,000-step fine-tune on 569 clips spoken with the help
+  spelling «moulho» closes it in 30 of 32 readings of sentences that were not
+  trained on (2.0: 0 of 32). pronuncia-pt 0.4.5 also closes «pôr de molho»,
+  opens the plural and the feminine of adjectives in -oso («famosos»,
+  «famosa») and 27 other plurals that the Priberam dictionary gives open
+  («poços», «ossos», «jogos»…), and the open *o* of the present of *-olher*
+  verbs and *olhar*, and of words in *-ola* and *-ole* («escolhe», «olhas»,
+  «mola», «mole»). 657 of the 38,490 training sentences read differently from
+  2.0.
+- **A clearer female voice:** a wave head for it too, the same network and
+  recipe as the male voice's; the native listener confirmed by ear that its
+  metallic buzz is gone. It still rises in all 32 yes/no test questions.
+- **Both voices in the browser demo,** each through its own head, with ONNX
+  Runtime Web 1.31.1.
+
+The measurements are in the [release notes](docs/2.1/release-notes.md) and
+the [model card](https://huggingface.co/joserui/tiny-voca-pt-pt).
+
+## What 2.0 brought
 
 - **A new corpus:** 38,490 sentences written in Portugal (news, Common Voice,
   the author's blogs, Ciberdúvidas, books and novels, public domain gardening
@@ -57,27 +79,30 @@ checkpoint checks that it is used with the pronunciation it was made for.
 git clone https://github.com/joseruimemory/tiny-voca-pt-pt.git
 cd tiny-voca-pt-pt
 pip install -e . -e ./pronuncia-pt-0.4
-hf download joserui/tiny-voca-pt-pt tiny-voca-pt-pt-2.0.pt --local-dir weights
+hf download joserui/tiny-voca-pt-pt tiny-voca-pt-pt-2.1.pt --local-dir weights
 export TINY_VOCA_FRONTEND=pt          # before Python starts: the inventory is fixed at import
-python -m tiny_voca.infer --checkpoint weights/tiny-voca-pt-pt-2.0.pt \
+python -m tiny_voca.infer --checkpoint weights/tiny-voca-pt-pt-2.1.pt \
   --voice F07 --text "Bom dia. Já regaste as couves?" --output bom-dia.wav
 ```
 
 Voices: `F07`, `M02`. Options as in tiny-voca: `--speed`, `--pitch-shift`,
 `--pitch-range`, `--text-file`, and `--no-question-rise`.
 
-For 1.1, install `./pronuncia-pt` instead and use its checkpoint
+For 2.0, check out the `v2.0` tag and use `tiny-voca-pt-pt-2.0.pt`: each
+checkpoint checks the pronunciation it was made for, and the 2.1 code refuses
+the 2.0 one. For 1.1, install `./pronuncia-pt` instead and use its checkpoint
 (`tiny-voca-pt-pt.pt`, as published at Hugging Face revision
 `9d547821151d1f009eada6f49b5be73af77ae245`) with the voices `F3` and `M1`.
 
-## Data and training (2.0)
+## Data and training
 
 | | |
 |---|---|
 | Sentences | 38,490 from Portugal, 406,091 words |
 | Speech | 76,980 clips, 74.39 h, generated on three Macs with Qwen3-TTS Base; 65,986 clips (65.04 h) kept after alignment and filters |
 | Corrections on the data | help spellings for the teacher, the European question rise added by PSOLA, pauses at commas, filters for «vezinhos» and for [ʃ] before vowels |
-| Training | 120,000 steps from scratch, adversarial from step 8,000, 60.5 h on one Mac mini M4 Pro (64 GB), PyTorch MPS; then 5,000 steps of tuning (adversarial 1.2, STFT 3), and the male voice's wave head, 5,000 steps with the rest frozen |
+| Training (2.0) | 120,000 steps from scratch, adversarial from step 8,000, 60.5 h on one Mac mini M4 Pro (64 GB), PyTorch MPS; then 5,000 steps of tuning (adversarial 1.2, STFT 3), and the male voice's wave head, 5,000 steps with the rest frozen |
+| 2.1 | 569 clips of 133 sentences for «molho», spoken by the same teacher with the help spelling «moulho» (not in the published dataset); 1,000 steps of fine-tuning with only the phoneme, stress and voice embeddings, the encoder and the duration predictor learning; the female voice's wave head, 4,000 steps with the rest frozen |
 
 The published dataset holds the part whose text may be redistributed (Common
 Voice, the public domain booklets, the sentences written for the project and,
@@ -98,8 +123,11 @@ code (lower is better):
 | 1.1, M1 | 2.63 | 2.66 | 1.88 |
 | 2.0, F07 | 2.75 | 3.39 | 1.57 |
 | 2.0, M02 | 2.40 | 3.19 | 1.72 |
+| **2.1, F07** | **2.65** | 3.39 | 1.62 |
+| **2.1, M02** | **2.20** | 2.93 | 1.67 |
 
-On the leaderboard's own measure, the 2.0 female voice trails 1.1 F3; its
+The 2.1 rows were measured end to end in an independent check. On the
+leaderboard's own measure, the female voice of 2.0 and 2.1 trails 1.1 F3; its
 Portuguese sets are mostly Brazilian text and its recogniser hears mostly
 Brazilian Portuguese. On sentences from Portugal, with Apple's recogniser
 (a single Portuguese model), 2.0 is slightly ahead of 1.1, by two or three
@@ -107,11 +135,18 @@ words out of about 1,915.
 
 ## Limitations
 
-- «molho» (sauce) comes out as «mólho»: the teacher says it open in both
-  meanings, and two attempts to close it made other things worse.
+- «controle» as a noun (Brazilian; in Portugal «controlo») and «rola» (the
+  bird) come out open although the phonemes ask for the closed vowel: the
+  model learned them so from the teacher. «acordos» also comes out open
+  although its phoneme is closed. The subjunctive of *coser*
+  («que ele descosa», «recosa») gets the open vowel of the -oso adjectives by
+  mistake.
+- Plurals that Priberam gives open but that are not in the list stay closed
+  («socorros», «tremoços», «miolos», «despojos»).
 - «a seca» (drought) is said «sêca», the Lisbon norm.
-- By the measure (2 semitones or more), the male voice does not rise in 7 of
-  32 yes/no test questions; the native listener found all seven fine.
+- By the measure (2 semitones or more), the male voice does not rise in 6 of
+  32 yes/no test questions; the native listener heard the seven of 2.0 and
+  found them fine.
 - The speech it learned from is synthetic, so it has the teacher's accent and
   some of its mistakes. Pronunciation comes from rules: unusual words, foreign
   names and abbreviations can come out wrong.
@@ -121,11 +156,12 @@ Please do not use the voices to pass as a real person.
 ## In the browser
 
 [`docs/`](docs/) is the demo page, served by GitHub Pages: the model as ONNX
-(exported with `--external-noise --rise-inputs`, the male voice's wave head
-inside it, 35.6 MB, run by ONNX Runtime Web),
+(exported with `--external-noise --rise-inputs`, the two wave heads inside it
+as a bank from which the voice picks its own, 41.3 MB, run by ONNX Runtime Web
+1.31.1),
 pronuncia-pt in JavaScript (`docs/pronuncia.js`) and the question rise and
 reinforcement in JavaScript (`docs/subida.js`). The JavaScript gives exactly
-the phonemes of the Python package (`node docs/test/conferir.mjs`: 13,657
+the phonemes of the Python package (`node docs/test/conferir.mjs`: 13,679
 texts) and exactly the rise and reinforcement of the PyTorch model
 (`docs/test/conferir_subida.mjs`).
 

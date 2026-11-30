@@ -34,7 +34,7 @@ class TestNumeros(unittest.TestCase):
         self.assertEqual(p.fonemas("seiscentos"), "sɐjʃsˈẽtuʃ")
 
     def test_versao(self):
-        self.assertEqual(p.VERSAO, "0.4.3")
+        self.assertEqual(p.VERSAO, "0.4.5")
 
 
 if __name__ == "__main__":

@@ -106,16 +106,33 @@ class Exportable(nn.Module):
             self.register_buffer(f"{name}_envelope", (window.double() ** 2).float()[None, None].contiguous(), persistent=False)
         self.register_buffer("ramp", torch.arange(c.hop, dtype=torch.float32) / c.hop, persistent=False)
         self.phase_steps = 1 << 24
-        # the optional wave head (TinyVoca.attach_wave_head), with its STFT as convolutions
-        head = model.wave_head
-        self.wave_head_ids = [c.speakers.index(s) for s in model.wave_head_speakers] if head is not None else []
-        if self.wave_head_ids:
+        # the optional wave heads (TinyVoca.attach_wave_head), with their STFT as convolutions. 2.1: one head per voice, kept
+        # as a bank (each weight stacked over the heads) from which the voice input picks its own, so that an utterance
+        # runs one head, never all of them.
+        heads = list(model.wave_heads)
+        self.wave_head_ids = [c.speakers.index(s) for s in model.wave_head_speakers]
+        if heads:
+            head = heads[0]
+            if any((h.fft, h.hop, h.bins) != (head.fft, head.hop, head.bins) or set(h.state_dict()) != set(head.state_dict())
+                   or any(h.state_dict()[k].shape != v.shape for k, v in head.state_dict().items()) for h in heads):
+                raise ValueError("the wave heads of a bank must have the same shape")
             real, imaginary = _analysis_kernels(head.window)
             self.register_buffer("head_analysis_real", real, persistent=False)
             self.register_buffer("head_analysis_imaginary", imaginary, persistent=False)
             self.register_buffer("head_synthesis", _synthesis_kernel(head.window), persistent=False)
             self.register_buffer("head_envelope", (head.window.double() ** 2).float()[None, None].contiguous(), persistent=False)
             self.register_buffer("head_voices", torch.tensor(self.wave_head_ids), persistent=False)
+            slot = [-1] * len(c.speakers)
+            for k, voices in enumerate(model.wave_head_voices):
+                for v in voices:
+                    slot[c.speakers.index(v)] = k
+            self.register_buffer("head_slot", torch.tensor(slot), persistent=False)
+            self.head_names = list(head.state_dict())
+            for name in self.head_names:
+                self.register_buffer("bank_" + name.replace(".", "_"), torch.stack([h.state_dict()[name].detach().float() for h in heads]),
+                                     persistent=False)
+            self.head_blocks, self.head_channels = len(head.blocks), head.norm.normalized_shape[0]
+            self.head_kernel = head.blocks[0].dw.kernel_size[0]
 
     def _filter(self, source, real, imaginary, name, fft, hop):
         """Multiply the STFT of ``source`` [1, samples] by a response given as
@@ -205,6 +222,7 @@ class Exportable(nn.Module):
             return audio
         head = self.model.wave_head
         fft, hop = head.fft, head.hop
+        slot = self.head_slot.index_select(0, voice).clamp_min(0)
         samples = audio.shape[1]
         padded = F.pad(audio[:, None], (fft // 2, fft // 2))
         s_real = F.conv1d(padded, self.head_analysis_real, stride=hop)          # [1, bins, frames + 1]
@@ -212,7 +230,7 @@ class Exportable(nn.Module):
         magnitude = torch.sqrt(s_real * s_real + s_imaginary * s_imaginary)
         a = acoustic.transpose(1, 2)
         a = torch.cat((a, a[..., -1:]), dim=-1)
-        gain, rotation, real, imaginary = head.correction(magnitude, a, torch.ones_like(s_real[:, :1]))
+        gain, rotation, real, imaginary = self._bank_correction(magnitude, a, slot, head.bins)
         energy = torch.sqrt((magnitude * magnitude).mean(1, keepdim=True) + 1e-8)
         g = torch.exp(gain.clamp(-6.0, 3.0))
         cos, sin = g * torch.cos(rotation), g * torch.sin(rotation)
@@ -222,6 +240,22 @@ class Exportable(nn.Module):
         refined = (wave / envelope)[:, 0, fft // 2:fft // 2 + samples]
         selected = (voice[:, None] == self.head_voices[None]).any(1).to(audio.dtype)[:, None]
         return audio + selected * (refined - audio)
+
+    def _bank_correction(self, magnitude, acoustic, slot, bins):
+        """WaveHead.correction with the weights of the head in ``slot`` (one utterance, every frame audible)."""
+        def w(name):
+            return getattr(self, "bank_" + name.replace(".", "_")).index_select(0, slot)[0]
+        ch = self.head_channels
+        h = F.conv1d(torch.cat((torch.log(magnitude + 1e-4) / 4, acoustic), dim=1), w("input.weight"), w("input.bias"))
+        h = F.layer_norm(h.transpose(1, 2), (ch,), w("input_norm.weight"), w("input_norm.bias")).transpose(1, 2)
+        for i in range(self.head_blocks):
+            b = f"blocks.{i}."
+            y = F.conv1d(h, w(b + "dw.weight"), w(b + "dw.bias"), padding=self.head_kernel // 2, groups=ch).transpose(1, 2)
+            y = F.layer_norm(y, (ch,), w(b + "norm.weight"), w(b + "norm.bias"))
+            y = F.linear(F.gelu(F.linear(y, w(b + "up.weight"), w(b + "up.bias"))), w(b + "down.weight"), w(b + "down.bias")) * w(b + "gamma")
+            h = h + y.transpose(1, 2)
+        out = F.linear(F.layer_norm(h.transpose(1, 2), (ch,), w("norm.weight"), w("norm.bias")), w("output.weight"), w("output.bias"))
+        return out.transpose(1, 2).split(bins, dim=1)
 
     def forward(self, tokens, stress, voice, speed, pitch_shift, pitch_range, *extra):
         extra = list(extra)
@@ -321,7 +355,8 @@ def metadata(model, checkpoint, external_noise=False, rise_inputs=False):
         out["voice_boost"] = {"speakers": list(tm.VOICE_BOOST_SPEAKERS), "target_db": tm.VOICE_TARGET_DB, "max_db": tm.VOICE_MAX_DB,
                               "aperiodicity": tm.VOICE_HEARD_APERIODICITY, "scales": list(tm.VOICE_BOOST_SCALES)}
     if model.wave_head is not None:
-        out["wave_head"] = {"speakers": list(model.wave_head_speakers), "parameters": sum(p.numel() for p in model.wave_head.parameters())}
+        out["wave_heads"] = [{"speakers": list(v), "parameters": sum(p.numel() for p in h.parameters())}
+                             for h, v in zip(model.wave_heads, model.wave_head_voices)]
     return out
 
 

@@ -62,9 +62,9 @@
  ],
  "max_tokens": 512,
  "max_frames": 3000,
- "step": 125000,
+ "step": 126000,
  "frontend": "pronuncia-pt",
- "frontend_fingerprint": "287b23edfc3fa32e2effb1b7b13d9fc513c198923c407023def265e3b93d020a",
+ "frontend_fingerprint": "493e1e8786f64d5b4db48ff5a5e08c919efc62bfcf54fe28a01b5a55134c0cd1",
  "inputs": [
   "tokens",
   "stress",
@@ -172,10 +172,18 @@
    0.2
   ]
  },
- "wave_head": {
-  "speakers": [
-   "M02"
-  ],
-  "parameters": 1428612
- }
+ "wave_heads": [
+  {
+   "speakers": [
+    "M02"
+   ],
+   "parameters": 1428612
+  },
+  {
+   "speakers": [
+    "F07"
+   ],
+   "parameters": 1428612
+  }
+ ]
 }

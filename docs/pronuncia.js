@@ -9,7 +9,7 @@
 (function (raiz) {
   "use strict";
 
-  const VERSAO = "0.4.3";
+  const VERSAO = "0.4.5";
   const CONSOANTES = ["p", "b", "t", "d", "k", "ɡ", "f", "v", "s", "z", "ʃ", "ʒ",
     "m", "n", "ɲ", "l", "ʎ", "ɾ", "ʁ", "j", "w"];
   const VOGAIS = ["i", "e", "ɛ", "a", "ɐ", "ɔ", "o", "u", "ɨ", "ĩ", "ẽ", "ɐ̃", "õ", "ũ", "ɐ̃ʊ̃"];
@@ -388,8 +388,16 @@ banco diocese bispado comarca sociedade cooperativa sindicato ordem misericórdi
   const SECA_VERBO_DEPOIS = conj("ao à aos às depressa rapidamente devagar logo num numa sozinha sozinho");
   const SECA_NOME_ANTES = conj("a uma grande esta essa aquela da na pela numa outra nova");
   const COZINHA = conj(`tomate manteiga soja caril carne vinho natas mostarda cebola alho escabeche peixe cogumelos pimenta
-iogurte queijo limão laranja mel vinagre azeite`);
-  const MOLHO_COZINHA_ANTES = conj("cheiro sabor tacho prato pouco muito colher molheira tigela");
+iogurte queijo limão laranja mel vinagre azeite
+amendoim amendoins gengibre pimento pimentos marisco camarão camarões ostra ostras cerveja leite coco caju
+chocolate caramelo framboesa framboesas frutos morango morangos maracujá manga ananás ameixa ameixas cereja cerejas tamarindo
+malagueta malaguetas anchova anchovas alcaparra alcaparras nata gema gemas ovo ovos açafrão cogumelo frango porco vitela
+assado churrasco estufado carril curry pesto rábano wasabi`);   // 0.4.5: mais ingredientes (o resto do «molho de X» é o feixe)
+  // 0.4.4 (30 Nov 2026): o verbo molhar nas formas de tónica aberta e o molhe, sempre abertos; o «de molho» só abre depois de
+  // pôr, meter, deixar, ficar ou estar (como o _homografo do Python)
+  const MOLHAR = conj("molha molhas molham molhe molhes molhem");
+  const MOLHO_VERBO_ANTES = conj("eu me te se não");   // 0.4.5: sem o «nos» (em + os)
+  const MOLHO_VERBO_DEPOIS = conj("o a os as sempre nunca bem");
   // 0.4.3 (29 Nov 2026): «colher» aberta no nome, fechada no verbo; «gosto», «almoço», «acordo» fechados nos nomes e abertos
   // no verbo na 1.ª pessoa (como o _homografo do Python)
   const DETERMINANTE = conj(`a o as os uma um umas uns da do das dos na no nas nos à ao às aos pela pelo pelas pelos numa num
@@ -405,6 +413,49 @@ xarope leite iogurte`);
   const GOSTO_NOME_ANTES = new Set([...DETERMINANTE, ...TER, ...conj(`com sem bom mau muito pouco tanto grande tal mesmo dá dava deu dão
 davam dar`)]);
   const ACORDO_VERBO_DEPOIS = conj("cedo tarde às sempre todos todas muitas me");
+  // 0.4.5 (30 Nov 2026): o «o» tónico aberto das formas rizotónicas de -olher e de olhar e das palavras em -ola, -ole e -olhe
+  // (como o _o_aberto do Python), fora a cebola, o «controle» e a rola, a ave, depois de um determinante
+  // os plurais com metafonia que o Priberam dá só abertos (como o _PLURAL_ABERTO do Python)
+  const PLURAL_ABERTO = conj(`aeroportos ambiciosos ansiosos apetitosos argilosos carinhosos caroços cautelosos chuvosos compostos corvos
+cremosos criminosos criteriosos cuidadosos curiosos deliciosos desportos destroços dispostos dolorosos espaçosos
+estrondosos expostos famosos fornos fossos furiosos generosos grossos gulosos impostos interpostos jogos
+leprosos luminosos maliciosos maravilhosos medulosos misteriosos nebulosos numerosos opostos orgulhosos ossos
+paradoxos perigosos piedosos poderosos poros postos povos poços preciosos pressupostos propostos reforços
+religiosos respeitosos rigorosos saudosos silenciosos sobrepostos supostos talentosos terrosos troços valiosos
+vigorosos virtuosos volumosos`);
+  // os adjectivos em -oso: plural e feminino abertos, fora os nomes que o Priberam dá fechados e dois apelidos
+  const OSO_NOMES = conj("esposa esposas esposos raposa raposas raposos barbosa feitosa");
+  const OLA_FECHADA = conj("cebola cebolas ampola ampolas autocontrole autocontroles boole pole nicholas");
+  // o «controle»: nome (fechado) depois de um determinante, de uma preposição ou de um verbo; verbo (aberto) depois de um
+  // sujeito, de um pronome ou de «que» (como o _o_aberto do Python)
+  const VERBO_SUJEITO = conj("eu tu ele ela você nós vós eles elas vocês me te se nos vos lhe lhes que não");
+  const CLITICO_O = conj("o a os as lo la los las");
+  const ANTES_CLITICO = conj("que não se quem já nunca também ainda");
+  const NOME_ANTES = new Set([...DETERMINANTE, ...TER, ...conj("de com sem em mais menos muito pouco bom mau tanto meio")]);
+  const OBJECTO = conj("o os a as um uma uns umas");
+  const A_NAO_OBJECTO = conj("mais menos gosto partir seguir");
+  const CLITICO = conj("me te se nos vos lhe lhes");
+  function verboO(orto, n, depoisVerbo) {
+    const antes = n > 0 ? orto[n - 1] : "", antes2 = n > 1 ? orto[n - 2] : "";
+    const depois = n + 1 < orto.length ? orto[n + 1] : "", depois2 = n + 2 < orto.length ? orto[n + 2] : "";
+    if (NOME_ANTES.has(antes)) return false;
+    if (MOLHO_VERBO_ANTES.has(antes) || antes2 === "eu" || depoisVerbo.has(depois)) return true;
+    if (OBJECTO.has(depois)) return !(depois === "a" && (A_NAO_OBJECTO.has(depois2) || depois2.endsWith("r")));
+    return false;
+  }
+  const PARA = conj("para");
+  function oAberto(orto, n) {
+    const w = orto[n];
+    if (/[áéíóúâêô]/u.test(w)) return false;   // a tónica é outra (sêmola, pérola)
+    if (PLURAL_ABERTO.has(w) || (/[a-zà-ü]{2}os(a|as|os)$/u.test(w) && !OSO_NOMES.has(w))) return true;
+    if (OLA_FECHADA.has(w) || ((w === "rola" || w === "rolas") && n > 0 && NOME_ANTES.has(orto[n - 1]))) return false;
+    if (w === "controle" || w === "controles") {
+      const antes = n > 0 ? orto[n - 1] : "", antes2 = n > 1 ? orto[n - 2] : "";
+      return VERBO_SUJEITO.has(antes) || (CLITICO_O.has(antes) && ANTES_CLITICO.has(antes2));
+    }
+    if (/ol(a|as|am|e|es|em)$/u.test(w) || /(?:^|[ctm]|entre|sobre)olh(e|es|em)$/u.test(w) || w === "olhas" || w === "olham") return true;
+    return w === "olho" && verboO(orto, n, PARA);
+  }
   const LESTE_ANTES = conj(`a de do ao no para pelo o lado vento ventos costa zona margem fronteira banda parte extremo europa
 oeste norte sul nordeste sudeste`);
   function lesteCardeal(orto, n) {
@@ -437,11 +488,13 @@ oeste norte sul nordeste sudeste`);
       if (VERBO_1P_ANTES.has(antes) || (w === "acordo" && ACORDO_VERBO_DEPOIS.has(depois))) return "aberta";
       return "fechada";
     }
+    if (MOLHAR.has(w)) return "aberta";
     if (w === "molho" || w === "molhos") {
-      if (["eu", "me", "te", "se", "nos"].includes(antes) || (antes === "de" && !MOLHO_COZINHA_ANTES.has(antes2))) return "aberta";
+      if (w === "molho" && (verboO(orto, n, CLITICO) || (n === 0 && MOLHO_VERBO_DEPOIS.has(depois)))) return "aberta";
       if (depois === "de" && !COZINHA.has(depois2)) return "aberta";
       return "fechada";
     }
+    if (oAberto(orto, n)) return "aberta";
     return null;
   }
 
