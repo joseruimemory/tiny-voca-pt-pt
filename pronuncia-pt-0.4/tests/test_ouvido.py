@@ -57,7 +57,10 @@ class TestOuvido(unittest.TestCase):
                  "O molhe do porto.": "mˈɔʎɨ", "Um molho de chaves.": "mˈɔʎu", "Os molhos de lenha.": "mˈɔʎuʒ",
                  "Gosto de molho picante.": "mˈoʎu", "Comprei um frasco de molho.": "mˈoʎu", "Um pouco de molho.": "mˈoʎu",
                  "O cheiro de molho enche a casa.": "mˈoʎu", "Molho de tomate caseiro.": "mˈoʎu", "Prova o molho.": "mˈoʎu",
-                 "Os molhos de tomate.": "mˈoʎuʒ"}
+                 "Os molhos de tomate.": "mˈoʎuʒ",
+                 # 0.4.6: o «de molho» seguido de «de» continua fechado; o feixe com erva continua aberto
+                 "Pôr o bacalhau de molho de véspera.": "mˈoʎu", "Deixa o grão de molho de um dia para o outro.": "mˈoʎu",
+                 "Um molho de coentros.": "mˈɔʎu"}
         for texto, palavra in casos.items():
             self.assertIn(palavra, fon(texto).split(), texto)
 

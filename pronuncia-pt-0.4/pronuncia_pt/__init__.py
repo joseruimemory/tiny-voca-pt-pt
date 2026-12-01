@@ -561,6 +561,10 @@ def _homografo(orto, n):
         # ter de molho) é o molho de comer, fechado, como no Priberam e no Wiktionary (0.4.5, a pedido do Rui, 30 Nov 2026)
         if w == "molho" and (_verbo_o(orto, n, _CLITICO) or (n == 0 and depois in _MOLHO_VERBO_DEPOIS)):
             return "aberta"
+        # 0.4.6 (1 Dez 2026): o «de molho» é sempre o de pôr de molho, mesmo seguido de «de» («pôr o bacalhau de molho de
+        # véspera»), que antes caía no feixe («molho de X»); o Rui: «É de môlho!»
+        if antes == "de":
+            return "fechada"
         if depois == "de" and depois2 not in _COZINHA:
             return "aberta"
         return "fechada"
