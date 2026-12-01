@@ -35,6 +35,8 @@ DIFICEIS = [
     # 0.4.4 (30 Nov 2026): o verbo molhar aberto, e o «de molho» só depois de pôr, deixar, ficar ou estar
     "A chuva molha tudo; não molhes os pés, eles molham o pão.", "Molho o pão no café.", "Gosto de molho picante.",
     "Comprei um frasco de molho.", "Deixa a roupa de molho em água fria.", "Estou de molho com gripe.", "O molhe do porto.", "Ainda tens aquele bacalhau de molho?", "Tenho um frasco de molho.",
+    # 0.4.6 (1 Dez 2026): o «de molho» seguido de «de» continua fechado
+    "Pôr o bacalhau de molho de véspera é meio caminho andado.", "Deixa o grão de molho de um dia para o outro.", "Um molho de coentros.", "O padeiro chega cedo à padaria, e as padeiras também.",
     "Pus um fio de molho.", "Para remover manchas, o melhor será deixá-las de molho numa mistura de água.",
     # 0.4.5 (30 Nov 2026): o «o» tónico aberto de -olher, olhar, -ola, -ole e -olhe; o verbo molhar depois do sujeito
     "Ele escolhe, tu escolhes, eles escolhem; eu escolho, que ele escolha.", "Ela recolhe e acolhe; o gato encolhe-se; ele colhe.",

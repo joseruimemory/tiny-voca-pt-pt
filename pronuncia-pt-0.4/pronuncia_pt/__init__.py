@@ -21,7 +21,7 @@ import unicodedata
 
 from .numeros import por_extenso
 
-VERSAO = "0.4.5"
+VERSAO = "0.4.6"
 
 CONSOANTES = ("p", "b", "t", "d", "k", "ɡ", "f", "v", "s", "z", "ʃ", "ʒ",
               "m", "n", "ɲ", "l", "ʎ", "ɾ", "ʁ", "j", "w")
@@ -94,6 +94,10 @@ EXCECOES = {
     "porque": "p u ɾ k ˈe", "porquê": "p u ɾ k ˈe", "quando": "k w ˈɐ̃ d u",
     # 0.4.2 (28 Nov 2026): «amanhã» com o a inicial aberto, /a.mɐˈɲɐ̃/ (Wiktionary, Portugal); as regras davam ɐmɐɲˈɐ̃
     "amanhã": "a m ɐ ɲ ˈɐ̃",
+    # 0.4.6 (1 Dez 2026): «padeiro» e «padaria» com o a pretónico aberto, «pàdeiro» e «pàdaria» (da crase de «paadeiro»);
+    # o Rui, nativo: «Diz padeiro em vez de pádeiro». As regras davam pɐdˈɐjɾu e pɐdɐɾˈiɐ
+    "padeiro": "p a d ˈɐ j ɾ u", "padeira": "p a d ˈɐ j ɾ ɐ", "padeiros": "p a d ˈɐ j ɾ u S", "padeiras": "p a d ˈɐ j ɾ ɐ S",
+    "padaria": "p a d ɐ ɾ ˈi ɐ", "padarias": "p a d ɐ ɾ ˈi ɐ S",
     # 0.4.1 (28 Nov 2026), da 0.5.0: os números que guardam a vogal da base («novecentos» saía «nuvecentos»; o professor diz
     # «nóvecentos»). Nos compostos de «sete», «nove», «quatro» e «oito» a vogal pretónica não se reduz, porque leva o
     # acento secundário da base: Priberam «setecentos» |sè| e «dezassete» |ét|; Wiktionary pt-PT /ˌnɔ.vɨˈsẽ.tuʃ/,

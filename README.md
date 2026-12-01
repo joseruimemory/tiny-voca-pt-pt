@@ -16,10 +16,26 @@ runs 82 times faster than real time and the male voice 77 times.
 | 1.0 | trained from scratch, 104,000 steps | F3, M1 | pronuncia-pt 0.1 |
 | 1.1 | 1.0 fine-tuned 16,000 steps with measured open and closed vowels | F3, M1 | pronuncia-pt 0.2.0 (`pronuncia-pt/`) |
 | 2.0 | a new model, trained from scratch on a new corpus, 120,000 steps, tuned 5,000 more; a wave head for the male voice | F07, M02 | pronuncia-pt 0.4.3 (the v2.0 release) |
-| **2.1** | 2.0 fine-tuned 1,000 steps for «molho»; a wave head for the female voice too | **F07, M02** | **pronuncia-pt 0.4.5** (`pronuncia-pt-0.4/`) |
+| 2.1 | 2.0 fine-tuned 1,000 steps for «molho»; a wave head for the female voice too | F07, M02 | pronuncia-pt 0.4.5 (the v2.1 release) |
+| **2.1.1** | 2.1 with pronuncia-pt 0.4.6; also as **2.1.1 mini**, the same weights stored in 16 bits (14.9 MB instead of 29.6) | **F07, M02** | **pronuncia-pt 0.4.6** (`pronuncia-pt-0.4/`) |
 
 A fine-tune raises the minor number; a new model raises the major one. Each
 checkpoint checks that it is used with the pronunciation it was made for.
+
+## What is new in 2.1.1
+
+- **Pronunciation, pronuncia-pt 0.4.6.** «de molho» is always «môlho», also
+  when another «de» follows («pôr o bacalhau de molho de véspera»); «padeiro»
+  and «padaria» keep the open «a» of their crasis («pàdeiro», «pàdaria»).
+  17 of the 38,490 training sentences read differently, all with «padeiro» or
+  «padaria».
+- **A mini version.** `tiny-voca-pt-pt-2.1.1-mini.pt` stores the same weights
+  as 16-bit floats: 14.9 MB instead of 29.6, read back into 32 bits, on the same
+  code. It is an alternative for tight space, not a successor: on 5 sentences
+  the pitch is the same and the mel spectrum differs by 0.2 to 0.7 dB on
+  average, but in blind pairs listeners picked the mini 7 times in 9 (chance
+  gives that about 9 % of the time), so a small difference can sometimes be
+  heard.
 
 ## What is new in 2.1
 
@@ -79,18 +95,18 @@ the [model card](https://huggingface.co/joserui/tiny-voca-pt-pt).
 git clone https://github.com/joseruimemory/tiny-voca-pt-pt.git
 cd tiny-voca-pt-pt
 pip install -e . -e ./pronuncia-pt-0.4
-hf download joserui/tiny-voca-pt-pt tiny-voca-pt-pt-2.1.pt --local-dir weights
+hf download joserui/tiny-voca-pt-pt tiny-voca-pt-pt-2.1.1.pt --local-dir weights
 export TINY_VOCA_FRONTEND=pt          # before Python starts: the inventory is fixed at import
-python -m tiny_voca.infer --checkpoint weights/tiny-voca-pt-pt-2.1.pt \
+python -m tiny_voca.infer --checkpoint weights/tiny-voca-pt-pt-2.1.1.pt \
   --voice F07 --text "Bom dia. Já regaste as couves?" --output bom-dia.wav
 ```
 
 Voices: `F07`, `M02`. Options as in tiny-voca: `--speed`, `--pitch-shift`,
 `--pitch-range`, `--text-file`, and `--no-question-rise`.
 
-For 2.0, check out the `v2.0` tag and use `tiny-voca-pt-pt-2.0.pt`: each
-checkpoint checks the pronunciation it was made for, and the 2.1 code refuses
-the 2.0 one. For 1.1, install `./pronuncia-pt` instead and use its checkpoint
+For 2.1, check out the `v2.1` tag and use `tiny-voca-pt-pt-2.1.pt`; for 2.0,
+the `v2.0` tag and `tiny-voca-pt-pt-2.0.pt`: each checkpoint checks the
+pronunciation it was made for, and refuses another. For 1.1, install `./pronuncia-pt` instead and use its checkpoint
 (`tiny-voca-pt-pt.pt`, as published at Hugging Face revision
 `9d547821151d1f009eada6f49b5be73af77ae245`) with the voices `F3` and `M1`.
 

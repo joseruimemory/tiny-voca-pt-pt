@@ -62,6 +62,12 @@ class TestOuvido(unittest.TestCase):
                  "Pôr o bacalhau de molho de véspera.": "mˈoʎu", "Deixa o grão de molho de um dia para o outro.": "mˈoʎu",
                  "Um molho de coentros.": "mˈɔʎu"}
         for texto, palavra in casos.items():
+            self.assertIn(palavra, p.fonemas(texto), texto)
+
+    def test_padeiro_046(self):
+        # 0.4.6 (1 Dez 2026): o a pretónico aberto de «padeiro» e «padaria», da crase
+        casos = {"O padeiro chega cedo.": "padˈɐjɾu", "As padeiras.": "padˈɐjɾɐʃ", "A padaria abre às sete.": "padɐɾˈiɐ"}
+        for texto, palavra in casos.items():
             self.assertIn(palavra, fon(texto).split(), texto)
 
 

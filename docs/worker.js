@@ -4,13 +4,13 @@
 // ready, sentence (com o áudio, logo que é feito), done (o clipe inteiro), error.
 
 const ORT = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";   // 2.1: a actual (26 Out 2026); provada no Chrome sem janela a 30 Nov 2026
-importScripts("pronuncia.js", "subida.js", ORT + "ort.wasm.min.js");
+importScripts("pronuncia.js?v=4", "subida.js", ORT + "ort.wasm.min.js");
 
 let session, config;
 const status = (text, progress) => postMessage({ type: "status", text, progress });
 
 // Muda quando os ficheiros de assets/ mudarem, para o navegador os ir buscar de novo.
-const VERSION = "3";
+const VERSION = "4";
 // a 2.1 (30 Nov 2026), exportada com --external-noise --rise-inputs, com as duas cabeças de onda num banco. POR PUBLICAR: depois
 // do envio ao Hugging Face, trocar «main» pelo commit do envio, como na 2.0 (2c23b593…), para a demonstração não mudar sozinha
 const MODELO = "https://huggingface.co/joserui/tiny-voca-pt-pt/resolve/a527d03ae2d31272b1518ce0c832929afc3708a7/onnx/tiny-voca-pt-pt-2.1.onnx";

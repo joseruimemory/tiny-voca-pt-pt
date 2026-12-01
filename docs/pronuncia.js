@@ -9,7 +9,7 @@
 (function (raiz) {
   "use strict";
 
-  const VERSAO = "0.4.5";
+  const VERSAO = "0.4.6";
   const CONSOANTES = ["p", "b", "t", "d", "k", "ɡ", "f", "v", "s", "z", "ʃ", "ʒ",
     "m", "n", "ɲ", "l", "ʎ", "ɾ", "ʁ", "j", "w"];
   const VOGAIS = ["i", "e", "ɛ", "a", "ɐ", "ɔ", "o", "u", "ɨ", "ĩ", "ẽ", "ɐ̃", "õ", "ũ", "ɐ̃ʊ̃"];
@@ -91,6 +91,10 @@
     "porque": "p u ɾ k ˈe", "porquê": "p u ɾ k ˈe", "quando": "k w ˈɐ̃ d u",
     // 0.4.2 (28 Nov 2026): «amanhã» com o a inicial aberto, /a.mɐˈɲɐ̃/ (Wiktionary, Portugal)
     "amanhã": "a m ɐ ɲ ˈɐ̃",
+    // 0.4.6 (1 Dez 2026): «padeiro» e «padaria» com o a pretónico aberto, «pàdeiro» e «pàdaria» (da crase de «paadeiro»);
+    // o Rui, nativo: «Diz padeiro em vez de pádeiro». As regras davam pɐdˈɐjɾu e pɐdɐɾˈiɐ
+    "padeiro": "p a d ˈɐ j ɾ u", "padeira": "p a d ˈɐ j ɾ ɐ", "padeiros": "p a d ˈɐ j ɾ u S", "padeiras": "p a d ˈɐ j ɾ ɐ S",
+    "padaria": "p a d ɐ ɾ ˈi ɐ", "padarias": "p a d ɐ ɾ ˈi ɐ S",
   };
 
   const PRONUNCIADAS = /^(?:facto|pacto|compact|contact|intact|tact|impact|ficç|convicç|fricç|egípc|rapt|apt|inapt|adept|erupç|núpc|opç|opcion|eucalipt|cépt|conceptu|ruptur|corrupt|abrupt|bact|caract|dicç|seccion)/u;
@@ -491,6 +495,8 @@ oeste norte sul nordeste sudeste`);
     if (MOLHAR.has(w)) return "aberta";
     if (w === "molho" || w === "molhos") {
       if (w === "molho" && (verboO(orto, n, CLITICO) || (n === 0 && MOLHO_VERBO_DEPOIS.has(depois)))) return "aberta";
+      // 0.4.6 (1 Dez 2026): o «de molho» é sempre fechado, mesmo seguido de «de» («pôr o bacalhau de molho de véspera»)
+      if (antes === "de") return "fechada";
       if (depois === "de" && !COZINHA.has(depois2)) return "aberta";
       return "fechada";
     }

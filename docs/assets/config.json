@@ -64,7 +64,7 @@
  "max_frames": 3000,
  "step": 126000,
  "frontend": "pronuncia-pt",
- "frontend_fingerprint": "493e1e8786f64d5b4db48ff5a5e08c919efc62bfcf54fe28a01b5a55134c0cd1",
+ "frontend_fingerprint": "4a704b8e209811f341e115ba5be21a0ce2eb01aa6190c727c7cc8dd43ba4e1f1",
  "inputs": [
   "tokens",
   "stress",

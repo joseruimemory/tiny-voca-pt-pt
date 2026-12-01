@@ -17,10 +17,25 @@ masculina 77.
 | 1.0 | treino de raiz, 104 000 passos | F3, M1 | pronuncia-pt 0.1 |
 | 1.1 | a 1.0 afinada 16 000 passos com as vogais abertas e fechadas medidas | F3, M1 | pronuncia-pt 0.2.0 (`pronuncia-pt/`) |
 | 2.0 | um modelo novo, de raiz, com um corpus novo, 120 000 passos, afinado mais 5 000; uma cabeça de onda na voz masculina | F07, M02 | pronuncia-pt 0.4.3 (a release v2.0) |
-| **2.1** | a 2.0 afinada 1 000 passos para o «molho»; uma cabeça de onda também na voz feminina | **F07, M02** | **pronuncia-pt 0.4.5** (`pronuncia-pt-0.4/`) |
+| 2.1 | a 2.0 afinada 1 000 passos para o «molho»; uma cabeça de onda também na voz feminina | F07, M02 | pronuncia-pt 0.4.5 (a versão v2.1) |
+| **2.1.1** | a 2.1 com o pronuncia-pt 0.4.6; também como **2.1.1 mini**, os mesmos pesos guardados em 16 bits (14,9 MB em vez de 29,6) | **F07, M02** | **pronuncia-pt 0.4.6** (`pronuncia-pt-0.4/`) |
 
 Uma afinação sobe o número de baixo; um modelo novo sobe o de cima. Cada modelo
 confere que é usado com a pronúncia com que foi feito.
+
+## O que traz a 2.1.1
+
+- **Pronúncia, pronuncia-pt 0.4.6.** O «de molho» é sempre «môlho», também
+  quando se lhe segue outro «de» («pôr o bacalhau de molho de véspera»); o
+  «padeiro» e a «padaria» guardam o «a» aberto da crase («pàdeiro», «pàdaria»).
+  Mudam 17 das 38 490 frases do treino, todas com «padeiro» ou «padaria».
+- **Uma versão mini.** O `tiny-voca-pt-pt-2.1.1-mini.pt` guarda os mesmos
+  pesos em 16 bits: 14,9 MB em vez de 29,6, lidos de volta a 32 bits, com o
+  mesmo código. É uma alternativa para quando falta espaço, e não uma
+  sucessora: em 5 frases o tom é o mesmo e o espectro difere 0,2 a 0,7 dB em
+  média, mas em pares às cegas os ouvintes apontaram a mini 7 vezes em 9 (o
+  acaso dá isso em cerca de 9 % das vezes), por isso às vezes ouve-se uma
+  diferença pequena.
 
 ## O que traz a 2.1
 
@@ -82,18 +97,18 @@ no [cartão do modelo](https://huggingface.co/joserui/tiny-voca-pt-pt).
 git clone https://github.com/joseruimemory/tiny-voca-pt-pt.git
 cd tiny-voca-pt-pt
 pip install -e . -e ./pronuncia-pt-0.4
-hf download joserui/tiny-voca-pt-pt tiny-voca-pt-pt-2.1.pt --local-dir weights
+hf download joserui/tiny-voca-pt-pt tiny-voca-pt-pt-2.1.1.pt --local-dir weights
 export TINY_VOCA_FRONTEND=pt          # antes de o Python arrancar: o inventário fica fixo no import
-python -m tiny_voca.infer --checkpoint weights/tiny-voca-pt-pt-2.1.pt \
+python -m tiny_voca.infer --checkpoint weights/tiny-voca-pt-pt-2.1.1.pt \
   --voice F07 --text "Bom dia. Já regaste as couves?" --output bom-dia.wav
 ```
 
 Vozes: `F07`, `M02`. Opções como no tiny-voca: `--speed`, `--pitch-shift`,
 `--pitch-range`, `--text-file`, e `--no-question-rise`.
 
-Para a 2.0, tira-se a tag `v2.0` e usa-se o `tiny-voca-pt-pt-2.0.pt`: cada
-modelo confere a pronúncia com que foi feito, e o código da 2.1 recusa o da
-2.0. Para a 1.1, instala-se o `./pronuncia-pt` e usa-se o modelo dela
+Para a 2.1, tira-se a tag `v2.1` e usa-se o `tiny-voca-pt-pt-2.1.pt`; para a
+2.0, a tag `v2.0` e o `tiny-voca-pt-pt-2.0.pt`: cada modelo confere a pronúncia
+com que foi feito, e recusa outra. Para a 1.1, instala-se o `./pronuncia-pt` e usa-se o modelo dela
 (`tiny-voca-pt-pt.pt`, tal como saiu na revisão
 `9d547821151d1f009eada6f49b5be73af77ae245` do Hugging Face), com as vozes `F3` e
 `M1`.
