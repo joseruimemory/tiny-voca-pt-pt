@@ -96,7 +96,9 @@ no [cartão do modelo](https://huggingface.co/joserui/tiny-voca-pt-pt).
 ```bash
 git clone https://github.com/joseruimemory/tiny-voca-pt-pt.git
 cd tiny-voca-pt-pt
+pip install torch --index-url https://download.pytorch.org/whl/cpu   # Linux sem placa NVIDIA: evita ~3 GB de bibliotecas CUDA
 pip install -e . -e ./pronuncia-pt-0.4
+pip install huggingface-hub          # dá o comando `hf`
 hf download joserui/tiny-voca-pt-pt tiny-voca-pt-pt-2.1.1.pt --local-dir weights
 export TINY_VOCA_FRONTEND=pt          # antes de o Python arrancar: o inventário fica fixo no import
 python -m tiny_voca.infer --checkpoint weights/tiny-voca-pt-pt-2.1.1.pt \

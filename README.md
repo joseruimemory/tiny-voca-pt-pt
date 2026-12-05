@@ -94,7 +94,9 @@ the [model card](https://huggingface.co/joserui/tiny-voca-pt-pt).
 ```bash
 git clone https://github.com/joseruimemory/tiny-voca-pt-pt.git
 cd tiny-voca-pt-pt
+pip install torch --index-url https://download.pytorch.org/whl/cpu   # Linux without an NVIDIA card: skips ~3 GB of CUDA libraries
 pip install -e . -e ./pronuncia-pt-0.4
+pip install huggingface-hub          # provides the `hf` command
 hf download joserui/tiny-voca-pt-pt tiny-voca-pt-pt-2.1.1.pt --local-dir weights
 export TINY_VOCA_FRONTEND=pt          # before Python starts: the inventory is fixed at import
 python -m tiny_voca.infer --checkpoint weights/tiny-voca-pt-pt-2.1.1.pt \
